@@ -1,0 +1,27 @@
+{
+  "name": "dien-may-viet-cnpm",
+  "version": "2.0.0",
+  "description": "Đồ án Công Nghệ Phần Mềm - Hệ thống bán hàng Điện Máy Việt (Mô hình 3 lớp DAL - BLL - GUI: Native WPF Desktop App & Web Admin)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node launch-system.js all",
+    "app": "node launch-system.js desktop",
+    "app:mobile": "node launch-system.js mobile",
+    "build:app": "dotnet build CustomerDesktopApp/DienMayVietApp.csproj -c Release -o CustomerDesktopApp/bin/Release"
+  },
+  "keywords": [
+    "cnpm",
+    "3-tier",
+    "sqlite",
+    "wpf",
+    "express"
+  ],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "express": "^5.3.0",
+    "sqlite3": "^6.0.1"
+  }
+}

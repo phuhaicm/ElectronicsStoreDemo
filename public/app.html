@@ -1,0 +1,2220 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Điện Máy Việt - Mua Sắm Thiết Bị Công Nghệ</title>
+    <!-- Bootstrap 5 & FontAwesome -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
+    <style>
+        :root {
+            --app-primary: #16a34a;
+            --app-primary-hover: #15803d;
+            --app-red: #e11d48;
+            --app-bg: #f2f9f5;
+            --app-card: #ffffff;
+            --app-border: #d8ece0;
+            --app-text: #0f291e;
+            --app-muted: #64748b;
+        }
+
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background-color: #cbd5e1;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+            color: var(--app-text);
+        }
+
+        .app-viewport {
+            max-width: 460px;
+            margin: 0 auto;
+            min-height: 100vh;
+            background-color: var(--app-bg);
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            box-shadow: 0 0 35px rgba(15, 23, 42, 0.15);
+            border-left: 1px solid var(--app-border);
+            border-right: 1px solid var(--app-border);
+        }
+
+        /* Hiệu ứng Thông báo Nhấp Nháy khi thêm giỏ hàng / đặt hàng */
+        @keyframes appToastBlink {
+            0%, 100% { box-shadow: 0 8px 20px rgba(6, 78, 59, 0.25); transform: scale(1); }
+            50% { box-shadow: 0 0 0 5px rgba(34, 197, 94, 0.45), 0 10px 26px rgba(22, 163, 74, 0.4); transform: scale(1.02); }
+        }
+        .app-order-toast.pulse-blink {
+            animation: appToastBlink 0.65s ease-in-out 4 !important;
+        }
+        .app-toast-bar {
+            height: 3px;
+            background: #4ade80;
+            margin-top: 6px;
+            border-radius: 3px;
+            transform-origin: left;
+            animation: appToastShrink 4s linear forwards;
+        }
+        @keyframes appToastShrink {
+            from { transform: scaleX(1); }
+            to { transform: scaleX(0); }
+        }
+
+        @media (max-width: 576px) {
+            .app-viewport {
+                max-width: 100%;
+                border: none;
+                box-shadow: none;
+            }
+        }
+
+        .app-header {
+            background: #fff;
+            padding: 12px 14px 10px;
+            border-bottom: 1px solid var(--app-border);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .app-brand {
+            font-size: 1.15rem;
+            font-weight: 800;
+            color: var(--app-primary);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            text-decoration: none;
+        }
+
+        .app-search-wrapper {
+            position: relative;
+            margin-top: 8px;
+        }
+
+        .app-search-input {
+            width: 100%;
+            height: 38px;
+            border-radius: 8px;
+            border: 1px solid var(--app-border);
+            background: #f8fafc;
+            padding: 0 36px 0 34px;
+            font-size: 0.84rem;
+            color: var(--app-text);
+            transition: all 0.15s;
+        }
+
+        .app-search-input:focus {
+            background: #fff;
+            border-color: var(--app-primary);
+            outline: none;
+            box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
+        }
+
+        .app-search-icon {
+            position: absolute;
+            left: 12px;
+            top: 11px;
+            color: #94a3b8;
+            font-size: 0.85rem;
+        }
+
+        .app-search-clear {
+            position: absolute;
+            right: 12px;
+            top: 10px;
+            color: #94a3b8;
+            font-size: 0.85rem;
+            cursor: pointer;
+        }
+
+        .chip-container {
+            display: flex;
+            gap: 6px;
+            overflow-x: auto;
+            padding: 8px 0 2px;
+        }
+        .chip-container::-webkit-scrollbar { display: none; }
+
+        .chip-item {
+            white-space: nowrap;
+            font-size: 0.74rem;
+            font-weight: 500;
+            padding: 4px 10px;
+            border-radius: 6px;
+            background: #f1f5f9;
+            color: #475569;
+            border: 1px solid #e2e8f0;
+            cursor: pointer;
+        }
+        .chip-item.active {
+            background: var(--app-primary);
+            color: #fff;
+            border-color: var(--app-primary);
+        }
+
+        /* Kho Voucher Ngang (Có điều kiện & Không điều kiện) */
+        .voucher-strip {
+            display: flex;
+            gap: 8px;
+            overflow-x: auto;
+            padding: 4px 14px 10px;
+        }
+        .voucher-strip::-webkit-scrollbar { display: none; }
+
+        .voucher-ticket {
+            min-width: 195px;
+            background: #fff;
+            border: 1px solid #cbd5e1;
+            border-left: 4px solid var(--app-primary);
+            border-radius: 8px;
+            padding: 8px 10px;
+            flex-shrink: 0;
+            cursor: pointer;
+            transition: transform 0.15s;
+        }
+        .voucher-ticket.cond {
+            border-left-color: #d97706;
+        }
+        .voucher-ticket:hover {
+            transform: translateY(-2px);
+        }
+
+        .category-scroll {
+            display: flex;
+            gap: 12px;
+            overflow-x: auto;
+            padding: 6px 14px 10px;
+        }
+        .category-scroll::-webkit-scrollbar { display: none; }
+
+        .category-node {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            flex-shrink: 0;
+            width: 60px;
+            cursor: pointer;
+        }
+
+        .category-icon {
+            width: 44px;
+            height: 44px;
+            border-radius: 12px;
+            background: #fff;
+            border: 1px solid var(--app-border);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #475569;
+            font-size: 1.05rem;
+            margin-bottom: 4px;
+            transition: all 0.15s;
+        }
+
+        .category-node.active .category-icon {
+            background: var(--app-primary);
+            color: #fff;
+            border-color: var(--app-primary);
+        }
+
+        .category-label {
+            font-size: 0.72rem;
+            font-weight: 500;
+            color: #475569;
+            text-align: center;
+        }
+
+        .product-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            padding: 0 14px 20px;
+        }
+
+        .product-card {
+            background: #fff;
+            border-radius: 10px;
+            border: 1px solid var(--app-border);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            cursor: pointer;
+            transition: border-color 0.15s;
+        }
+
+        .product-card:hover {
+            border-color: #94a3b8;
+        }
+
+        .product-img-wrapper {
+            width: 100%;
+            height: 135px;
+            background: #fff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 10px;
+            border-bottom: 1px solid #f8fafc;
+        }
+
+        .product-img-wrapper img {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+        }
+
+        .btn-wish {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.9);
+            border: 1px solid #e2e8f0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #94a3b8;
+            font-size: 0.75rem;
+            cursor: pointer;
+            z-index: 5;
+        }
+
+        .btn-wish.active {
+            color: #dc2626;
+            background: #fff;
+        }
+
+        .product-info {
+            padding: 8px 10px 10px;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .product-title {
+            font-size: 0.82rem;
+            font-weight: 600;
+            color: var(--app-text);
+            line-height: 1.3;
+            height: 32px;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+            margin-bottom: 5px;
+        }
+
+        .product-price-row {
+            display: flex;
+            align-items: baseline;
+            gap: 4px;
+            margin-bottom: 4px;
+        }
+
+        .price-current {
+            font-size: 0.94rem;
+            font-weight: 700;
+            color: var(--app-red);
+        }
+
+        .price-old {
+            font-size: 0.7rem;
+            color: #94a3b8;
+            text-decoration: line-through;
+        }
+
+        .product-meta {
+            font-size: 0.7rem;
+            color: var(--app-muted);
+            margin-bottom: 8px;
+        }
+
+        .product-actions {
+            margin-top: auto;
+            display: flex;
+            gap: 6px;
+        }
+
+        /* Bottom Nav */
+        .bottom-nav {
+            height: 58px;
+            background: #fff;
+            border-top: 1px solid var(--app-border);
+            display: flex;
+            align-items: center;
+            justify-content: space-around;
+            position: sticky;
+            bottom: 0;
+            z-index: 100;
+            flex-shrink: 0;
+        }
+
+        .nav-item-btn {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: #64748b;
+            font-size: 0.69rem;
+            font-weight: 500;
+            cursor: pointer;
+            text-decoration: none;
+            position: relative;
+            padding: 4px 0;
+        }
+
+        .nav-item-btn i {
+            font-size: 1.08rem;
+            margin-bottom: 2px;
+        }
+
+        .nav-item-btn.active {
+            color: var(--app-primary);
+            font-weight: 700;
+        }
+
+        .nav-badge-count {
+            position: absolute;
+            top: 2px;
+            right: 24%;
+            background: var(--app-red);
+            color: #fff;
+            font-size: 0.6rem;
+            font-weight: bold;
+            padding: 1px 5px;
+            border-radius: 10px;
+        }
+
+        /* Order Placed Floating Notification Banner */
+        #appOrderToastContainer {
+            position: sticky;
+            top: 8px;
+            z-index: 500;
+            padding: 0 12px;
+            pointer-events: none;
+        }
+
+        .app-order-toast {
+            pointer-events: auto;
+            background: #0f172a;
+            color: #fff;
+            border-left: 4px solid #10b981;
+            border-radius: 10px;
+            padding: 12px 14px;
+            box-shadow: 0 10px 25px rgba(15, 23, 42, 0.25);
+            margin-bottom: 8px;
+            font-size: 0.8rem;
+            animation: fadeInDown 0.25s ease-out;
+        }
+
+        @keyframes fadeInDown {
+            from { transform: translateY(-15px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+
+        #screenProductDetail {
+            position: absolute;
+            inset: 0;
+            background: #fff;
+            z-index: 200;
+            display: none;
+            flex-direction: column;
+            overflow-y: auto;
+        }
+
+        .detail-header {
+            height: 50px;
+            background: #fff;
+            border-bottom: 1px solid var(--app-border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 14px;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+        }
+
+        .detail-footer-bar {
+            height: 60px;
+            background: #fff;
+            border-top: 1px solid var(--app-border);
+            display: flex;
+            align-items: center;
+            padding: 0 14px;
+            gap: 8px;
+            position: sticky;
+            bottom: 0;
+            z-index: 10;
+        }
+
+        .bottom-modal-overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.6);
+            z-index: 300;
+            display: none;
+            align-items: flex-end;
+            justify-content: center;
+        }
+
+        .bottom-modal-card {
+            width: 100%;
+            background: #fff;
+            border-radius: 18px 18px 0 0;
+            padding: 20px 18px;
+            max-height: 85%;
+            overflow-y: auto;
+        }
+    </style>
+</head>
+<body>
+
+<div class="app-viewport">
+    <!-- KHU VỰC THÂN ỨNG DỤNG -->
+    <div class="flex-grow-1 overflow-y-auto" id="appBodyScroll">
+        <!-- HỘP THÔNG BÁO NỔI KHI ĐẶT HÀNG / ADMIN XÁC NHẬN -->
+        <div id="appOrderToastContainer"></div>
+        <div id="mobileAppAlert"></div>
+
+        <!-- ============================================================= -->
+        <!-- MÀN HÌNH 1: TRANG CHỦ MUA SẮM (SHOP SCREEN)                   -->
+        <!-- ============================================================= -->
+        <div id="tab-screen-shop" class="app-screen-content">
+            <header class="app-header">
+                <div class="d-flex justify-content-between align-items-center">
+                    <a href="javascript:void(0)" class="app-brand">
+                        <i class="fa-solid fa-bolt text-primary"></i>
+                        <span>Điện Máy Việt</span>
+                    </a>
+                    <div class="d-flex align-items-center gap-2">
+                        <button class="btn btn-light btn-sm border position-relative py-1 px-2" onclick="switchNavTab('notifs')" title="Thông báo">
+                            <i class="fa-solid fa-bell text-primary"></i>
+                            <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" id="headerNotifBadge" style="display:none;font-size:0.6rem;">0</span>
+                        </button>
+                        <div id="headerAuthContainer"></div>
+                    </div>
+                </div>
+
+                <!-- Thanh tìm kiếm -->
+                <div class="app-search-wrapper">
+                    <i class="fa-solid fa-magnifying-glass app-search-icon"></i>
+                    <input type="text" class="app-search-input" id="appSearchInput" 
+                           placeholder="Tìm tên SP hoặc gia < 28tr & ton > 5..." 
+                           oninput="handleAppFilter()">
+                    <i class="fa-solid fa-circle-xmark app-search-clear" onclick="clearAppSearch()"></i>
+                </div>
+
+                <!-- Quick Query Chips -->
+                <div class="chip-container">
+                    <span class="chip-item active" onclick="applyAppQuery(this, '')">Tất cả</span>
+                    <span class="chip-item" onclick="applyAppQuery(this, 'gia < 28000000')">Dưới 28tr</span>
+                    <span class="chip-item" onclick="applyAppQuery(this, 'Laptop & ton > 5')">Laptop sẵn hàng</span>
+                    <span class="chip-item" onclick="applyAppQuery(this, 'Smartphone || Laptop')">Phone &amp; Laptop</span>
+                    <span class="chip-item" onclick="applyAppQuery(this, 'Phụ kiện')">Phụ kiện</span>
+                </div>
+            </header>
+
+            <!-- KHO VOUCHER (CÓ ĐIỀU KIỆN & KHÔNG ĐIỀU KIỆN) -->
+            <div class="px-3 pt-2 pb-1 d-flex justify-content-between align-items-center">
+                <span class="fw-bold small text-dark"><i class="fa-solid fa-ticket text-danger me-1"></i>Kho Voucher Ưu Đãi</span>
+                <small class="text-muted" style="font-size:0.7rem;">Bấm để chọn mã</small>
+            </div>
+            <div class="voucher-strip" id="homeVoucherStrip"></div>
+
+            <!-- Danh mục biểu tượng -->
+            <div class="category-scroll" id="catRoundContainer">
+                <div class="category-node active" onclick="selectAppCategory(this, '')">
+                    <div class="category-icon"><i class="fa-solid fa-border-all"></i></div>
+                    <span class="category-label">Tất cả</span>
+                </div>
+                <div class="category-node" onclick="selectAppCategory(this, 'Smartphone')">
+                    <div class="category-icon"><i class="fa-solid fa-mobile-screen"></i></div>
+                    <span class="category-label">Điện thoại</span>
+                </div>
+                <div class="category-node" onclick="selectAppCategory(this, 'Laptop')">
+                    <div class="category-icon"><i class="fa-solid fa-laptop"></i></div>
+                    <span class="category-label">Laptop</span>
+                </div>
+                <div class="category-node" onclick="selectAppCategory(this, 'Linh kiện PC')">
+                    <div class="category-icon"><i class="fa-solid fa-microchip"></i></div>
+                    <span class="category-label">Linh kiện</span>
+                </div>
+                <div class="category-node" onclick="selectAppCategory(this, 'Phụ kiện')">
+                    <div class="category-icon"><i class="fa-solid fa-headphones"></i></div>
+                    <span class="category-label">Phụ kiện</span>
+                </div>
+            </div>
+
+            <!-- Tiêu đề danh mục & Sắp xếp -->
+            <div class="d-flex justify-content-between align-items-center px-3 mb-2 pt-1">
+                <span class="fw-bold text-dark small">Thiết bị chính hãng</span>
+                <select class="form-select form-select-sm py-0 px-2 text-secondary" id="appSortSelect" style="font-size:0.75rem; width:130px;" onchange="handleAppFilter()">
+                    <option value="default">Mới nhất</option>
+                    <option value="price_asc">Giá: Thấp &rarr; Cao</option>
+                    <option value="price_desc">Giá: Cao &rarr; Thấp</option>
+                    <option value="name">Tên A-Z</option>
+                </select>
+            </div>
+
+            <!-- Lưới Sản Phẩm 2 Cột -->
+            <div class="product-grid" id="appProductGrid"></div>
+        </div>
+
+        <!-- ============================================================= -->
+        <!-- MÀN HÌNH CHI TIẾT SẢN PHẨM & ĐÁNH GIÁ                          -->
+        <!-- ============================================================= -->
+        <div id="screenProductDetail">
+            <div class="detail-header">
+                <button class="btn btn-sm btn-light py-1 px-2 rounded-circle" onclick="closeProductDetailScreen()">
+                    <i class="fa-solid fa-arrow-left"></i>
+                </button>
+                <span class="fw-bold small text-dark text-truncate" style="max-width:240px;" id="dtTopTitle">Chi Tiết Sản Phẩm</span>
+                <button class="btn btn-sm btn-light py-1 px-2 rounded-circle" onclick="switchNavTab('cart')">
+                    <i class="fa-solid fa-cart-shopping text-primary"></i>
+                </button>
+            </div>
+
+            <div class="p-3">
+                <div class="text-center bg-white rounded-3 p-3 mb-3 border">
+                    <img src="" id="dtImg" class="img-fluid" style="max-height: 190px; object-fit: contain;">
+                </div>
+
+                <div class="mb-2">
+                    <span class="badge bg-light text-secondary border mb-1" id="dtCategoryBadge">Smartphone</span>
+                    <h5 class="fw-bold text-dark mb-1 fs-6" id="dtName">Tên Thiết Bị</h5>
+                    <small class="text-muted d-block" id="dtSku">Mã: #DMV-001</small>
+                </div>
+
+                <div class="p-3 bg-light rounded-3 mb-3 border">
+                    <div class="d-flex align-items-baseline gap-2 mb-1">
+                        <span class="text-danger fw-bold fs-5" id="dtPrice">0 ₫</span>
+                        <span class="text-muted small text-decoration-line-through" id="dtOldPrice">0 ₫</span>
+                        <span class="badge bg-danger ms-auto" id="dtBadgeDisc">-15%</span>
+                    </div>
+                    <small class="text-success fw-semibold" style="font-size:0.75rem;">
+                        <i class="fa-solid fa-circle-check me-1"></i>Đã gồm VAT • Áp dụng được Voucher Không điều kiện &amp; Có điều kiện
+                    </small>
+                </div>
+
+                <!-- Tồn kho & Chọn số lượng -->
+                <div class="d-flex align-items-center justify-content-between mb-3 pb-2 border-bottom">
+                    <span class="small text-secondary" id="dtStockText">Tồn kho: Còn 15 máy</span>
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="small text-muted">Số lượng:</span>
+                        <div class="input-group input-group-sm" style="width: 90px;">
+                            <button class="btn btn-outline-secondary py-0" onclick="changeDetailQty(-1)">-</button>
+                            <input type="text" class="form-control text-center py-0 fw-bold" id="dtQtyInput" value="1" readonly>
+                            <button class="btn btn-outline-secondary py-0" onclick="changeDetailQty(1)">+</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Mô tả chi tiết -->
+                <div class="mb-3">
+                    <h6 class="fw-bold small text-dark mb-1">Thông số &amp; Mô tả sản phẩm</h6>
+                    <p class="text-secondary small mb-0" id="dtDesc" style="line-height: 1.5; font-size:0.8rem;"></p>
+                </div>
+
+                <!-- Đánh giá của khách hàng -->
+                <div class="border-top pt-3">
+                    <h6 class="fw-bold small text-dark mb-2"><i class="fa-solid fa-star text-warning me-1"></i>Đánh Giá Từ Khách Hàng</h6>
+                    <div id="dtReviewsList" class="mb-2"></div>
+                    <div class="bg-light p-2 rounded border">
+                        <div class="d-flex gap-2 mb-2">
+                            <select class="form-select form-select-sm" id="revStars" style="width:110px;">
+                                <option value="5">5 Sao ★★★★★</option>
+                                <option value="4">4 Sao ★★★★</option>
+                                <option value="3">3 Sao ★★★</option>
+                            </select>
+                            <input type="text" class="form-control form-control-sm" id="revComment" placeholder="Viết nhận xét sản phẩm...">
+                        </div>
+                        <button class="btn btn-outline-primary btn-sm w-100 fw-semibold" onclick="submitProductReview()">Gửi Đánh Giá</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="detail-footer-bar mt-auto">
+                <button class="btn btn-outline-primary btn-sm flex-grow-1 fw-semibold py-2 rounded-2" id="btnDtAddToCart" onclick="submitAddToCartFromDetail()">
+                    <i class="fa-solid fa-cart-plus me-1"></i>Thêm Giỏ Hàng
+                </button>
+                <button class="btn btn-danger btn-sm flex-grow-1 fw-semibold py-2 rounded-2" id="btnDtBuyNow" onclick="submitBuyNowFromDetail()">
+                    Mua Ngay
+                </button>
+            </div>
+        </div>
+
+        <!-- ============================================================= -->
+        <!-- MÀN HÌNH 2: GIỎ HÀNG & THANH TOÁN                             -->
+        <!-- ============================================================= -->
+        <div id="tab-screen-cart" class="app-screen-content" style="display:none; padding: 14px;">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="fw-bold mb-0 text-dark">Giỏ Hàng Của Bạn (<span id="cartTotalItemsBadge">0</span>)</h6>
+                <button class="btn btn-outline-primary btn-sm py-0 px-2" onclick="switchNavTab('shop')">
+                    <i class="fa-solid fa-plus me-1"></i>Mua thêm
+                </button>
+            </div>
+
+            <div id="cartNotLoggedIn" class="text-center py-4 bg-white rounded-3 border p-3 mb-3" style="display:none;">
+                <i class="fa-solid fa-bag-shopping fa-3x text-muted mb-2"></i>
+                <h6 class="fw-bold text-dark">Bạn chưa đăng nhập</h6>
+                <p class="small text-muted mb-3">Vui lòng đăng nhập để xem giỏ hàng và áp dụng Voucher giảm giá.</p>
+                <button class="btn btn-primary btn-sm px-4 fw-semibold" onclick="openAuthModal('login')">
+                    Đăng Nhập Ngay
+                </button>
+            </div>
+
+            <div id="appCartContainer" class="mb-3"></div>
+
+            <!-- Khối đặt hàng & thanh toán (Hỗ trợ đặt nhanh KHÔNG CẦN ĐĂNG NHẬP) -->
+            <div class="card p-3 rounded-3 border bg-white shadow-sm" id="boxCheckoutSection">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <h6 class="fw-bold text-dark mb-0 small"><i class="fa-solid fa-truck-fast text-primary me-1"></i>Thông Tin Giao Hàng &amp; Voucher</h6>
+                    <span class="badge bg-success-subtle text-success" style="font-size:0.65rem;" id="lblMobileCheckoutMode">Đặt không cần đăng nhập</span>
+                </div>
+
+                <div class="row g-2 mb-2">
+                    <div class="col-6">
+                        <label class="small text-secondary fw-semibold" style="font-size:0.72rem;">Họ tên người nhận *</label>
+                        <input class="form-control form-control-sm" id="appCheckoutCustName" placeholder="Họ và tên">
+                    </div>
+                    <div class="col-6">
+                        <label class="small text-secondary fw-semibold" style="font-size:0.72rem;">Số điện thoại *</label>
+                        <input class="form-control form-control-sm" id="appCheckoutCustPhone" placeholder="Số điện thoại">
+                    </div>
+                </div>
+
+                <div class="mb-2" id="wrapAppSavedAddr">
+                    <label class="small text-secondary fw-semibold" style="font-size:0.75rem;">Địa chỉ nhận hàng (từ Sổ địa chỉ)</label>
+                    <select class="form-select form-select-sm" id="appCheckoutAddrSelect"></select>
+                </div>
+                <div class="mb-2">
+                    <input class="form-control form-control-sm" id="appCheckoutAddrNew" placeholder="Hoặc nhập địa chỉ giao hàng chi tiết *...">
+                </div>
+
+                <!-- Chọn Voucher Có Điều Kiện & Không Điều Kiện -->
+                <div class="mb-2">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <label class="small text-secondary fw-semibold mb-0" style="font-size:0.75rem;">Chọn Voucher Khuyến Mãi</label>
+                        <button type="button" id="btnClearAppVoucher" class="btn btn-link btn-sm text-danger p-0 text-decoration-none" style="font-size:0.72rem;display:none;" onclick="clearAppVoucher()">✕ Bỏ chọn</button>
+                    </div>
+                    <select class="form-select form-select-sm" id="appCheckoutPromoSelect" onchange="onAppPromoChange(this.value)"></select>
+                    <div id="appQuickVouchersWrap" class="d-flex flex-wrap gap-1 mt-1"></div>
+                    <div id="voucherConditionHint" class="small mt-1" style="font-size:0.73rem;"></div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="small text-secondary fw-semibold" style="font-size:0.75rem;">Phương thức thanh toán</label>
+                    <select class="form-select form-select-sm" id="appCheckoutPayment">
+                        <option value="Thanh toán khi nhận hàng (COD)">Thanh toán khi nhận hàng (COD)</option>
+                        <option value="VNPay QR">VNPay QR (Chuyển khoản)</option>
+                        <option value="Ví MoMo">Ví MoMo</option>
+                    </select>
+                </div>
+
+                <div class="border-top pt-2">
+                    <div class="d-flex justify-content-between small text-muted mb-1">
+                        <span>Tạm tính:</span><span id="appLblSubtotal">0 ₫</span>
+                    </div>
+                    <div class="d-flex justify-content-between small text-success mb-1">
+                        <span>Giảm giá Voucher:</span><span id="appLblDiscount">-0 ₫</span>
+                    </div>
+                    <div class="d-flex justify-content-between small text-muted mb-1">
+                        <span>Phí vận chuyển:</span><span class="text-success fw-semibold">Miễn phí</span>
+                    </div>
+                    <div class="d-flex justify-content-between fw-bold border-top pt-1 text-danger fs-6">
+                        <span>Tổng thanh toán:</span><span id="appLblTotal">0 ₫</span>
+                    </div>
+                </div>
+
+                <button class="btn btn-danger btn-sm w-100 fw-bold py-2 mt-3" id="btnAppCheckoutSubmit" onclick="submitAppCheckout()">
+                    <i class="fa-solid fa-check-circle me-1"></i>Thanh Toán &amp; Tiếp Tục Mua Hàng
+                </button>
+            </div>
+        </div>
+
+        <!-- ============================================================= -->
+        <!-- MÀN HÌNH 3: THÔNG BÁO (NOTIFICATIONS SCREEN)                  -->
+        <!-- ============================================================= -->
+        <div id="tab-screen-notifs" class="app-screen-content" style="display:none; padding: 14px;">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="fw-bold text-dark mb-0"><i class="fa-solid fa-bell text-primary me-1"></i>Thông Báo Của Bạn</h6>
+                <button class="btn btn-light btn-sm border py-0 px-2" style="font-size:0.74rem;" onclick="markCustomerNotifsRead()">
+                    Đánh dấu đã đọc
+                </button>
+            </div>
+            <div id="appNotificationsContainer"></div>
+        </div>
+
+        <!-- ============================================================= -->
+        <!-- MÀN HÌNH 4: SỔ ĐỊA CHỈ (ADDRESS SCREEN)                       -->
+        <!-- ============================================================= -->
+        <div id="tab-screen-address" class="app-screen-content" style="display:none; padding: 14px;">
+            <h6 class="fw-bold text-dark mb-3">Sổ Địa Chỉ Giao Hàng</h6>
+            
+            <div id="addrNotLoggedIn" class="text-center py-4 bg-white rounded-3 border p-3 mb-3" style="display:none;">
+                <i class="fa-solid fa-location-dot fa-3x text-muted mb-2"></i>
+                <h6 class="fw-bold text-dark">Bạn chưa đăng nhập</h6>
+                <p class="small text-muted mb-3">Vui lòng đăng nhập để quản lý địa chỉ nhận hàng.</p>
+                <button class="btn btn-primary btn-sm px-4 fw-semibold" onclick="openAuthModal('login')">
+                    Đăng Nhập Ngay
+                </button>
+            </div>
+
+            <div id="appAddressesContainer" class="mb-3"></div>
+
+            <div class="card p-3 border rounded-3 bg-white" id="boxAddAddressForm">
+                <h6 class="fw-bold small text-dark mb-2">Thêm Địa Chỉ Mới</h6>
+                <input class="form-control form-control-sm mb-2" id="adNewName" placeholder="Tên người nhận">
+                <input class="form-control form-control-sm mb-2" id="adNewPhone" placeholder="Số điện thoại nhận hàng">
+                <input class="form-control form-control-sm mb-2" id="adNewText" placeholder="Địa chỉ chi tiết (số nhà, đường, quận/huyện...)">
+                <button class="btn btn-primary btn-sm w-100 fw-semibold" onclick="submitAddAddress()">
+                    Lưu Địa Chỉ
+                </button>
+            </div>
+        </div>
+
+        <!-- ============================================================= -->
+        <!-- MÀN HÌNH 5: ĐƠN MUA CỦA TÔI (ORDERS SCREEN)                   -->
+        <!-- ============================================================= -->
+        <div id="tab-screen-orders" class="app-screen-content" style="display:none; padding: 14px;">
+            <h6 class="fw-bold text-dark mb-3">Lịch Sử Đơn Mua</h6>
+            
+            <div id="ordersNotLoggedIn" class="text-center py-4 bg-white rounded-3 border p-3 mb-3" style="display:none;">
+                <i class="fa-solid fa-file-invoice fa-3x text-muted mb-2"></i>
+                <h6 class="fw-bold text-dark">Bạn chưa đăng nhập</h6>
+                <p class="small text-muted mb-3">Vui lòng đăng nhập để theo dõi trạng thái các đơn hàng đã mua.</p>
+                <button class="btn btn-primary btn-sm px-4 fw-semibold" onclick="openAuthModal('login')">
+                    Đăng Nhập Ngay
+                </button>
+            </div>
+
+            <div id="appOrdersContainer"></div>
+        </div>
+
+        <!-- ============================================================= -->
+        <!-- MÀN HÌNH 6: TÀI KHOẢN (ACCOUNT SCREEN)                        -->
+        <!-- ============================================================= -->
+        <div id="tab-screen-account" class="app-screen-content" style="display:none; padding: 14px;">
+            <div id="accountGuestView" class="text-center py-5 bg-white rounded-3 border p-3 my-3" style="display:none;">
+                <div class="bg-light text-secondary rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style="width:60px;height:60px;">
+                    <i class="fa-solid fa-user-lock fa-2x"></i>
+                </div>
+                <h6 class="fw-bold text-dark mb-1">Tài Khoản Khách Hàng</h6>
+                <p class="small text-muted mb-4">Đăng nhập để đặt hàng, nhận thông báo đơn hàng và dùng Voucher ưu đãi.</p>
+                <div class="d-grid gap-2">
+                    <button class="btn btn-primary fw-semibold py-2" onclick="openAuthModal('login')">
+                        Đăng Nhập
+                    </button>
+                    <button class="btn btn-outline-secondary fw-semibold py-2" onclick="openAuthModal('register')">
+                        Đăng Ký Tài Khoản
+                    </button>
+                </div>
+            </div>
+
+            <div id="accountLoggedInView" style="display:none;">
+                <div class="text-center my-2 bg-white p-3 rounded-3 border">
+                    <div class="bg-light text-primary rounded-circle d-inline-flex align-items-center justify-content-center mb-2" style="width:52px;height:52px;">
+                        <i class="fa-solid fa-user fa-xl"></i>
+                    </div>
+                    <h6 class="fw-bold mb-0 text-dark" id="profFullName">Khách Hàng</h6>
+                    <small class="text-muted d-block" id="profUsername">@khachhang1</small>
+
+                    <div class="row g-2 mt-2 pt-2 border-top text-center">
+                        <div class="col-6">
+                            <div class="fw-bold text-primary" id="profStatOrders">0</div>
+                            <small class="text-muted" style="font-size:0.75rem;">Đơn mua</small>
+                        </div>
+                        <div class="col-6">
+                            <div class="fw-bold text-success" id="profStatAddresses">0</div>
+                            <small class="text-muted" style="font-size:0.75rem;">Địa chỉ đã lưu</small>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card p-3 border rounded-3 bg-white mb-3">
+                    <h6 class="fw-bold small text-dark mb-2">Thông Tin Cá Nhân</h6>
+                    <div class="mb-2">
+                        <label class="small text-secondary" style="font-size:0.75rem;">Họ và tên</label>
+                        <input class="form-control form-control-sm" id="profEditName">
+                    </div>
+                    <div class="mb-2">
+                        <label class="small text-secondary" style="font-size:0.75rem;">Số điện thoại</label>
+                        <input class="form-control form-control-sm" id="profEditPhone">
+                    </div>
+                    <button class="btn btn-outline-primary btn-sm w-100 fw-semibold" onclick="submitUpdateProfile()">
+                        Lưu Thay Đổi
+                    </button>
+                </div>
+
+                <div class="list-group border rounded-3 mb-3 small">
+                    <a href="javascript:void(0)" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-2" onclick="switchNavTab('orders')">
+                        <span><i class="fa-solid fa-receipt text-primary me-2"></i>Lịch sử đơn mua</span>
+                        <i class="fa-solid fa-chevron-right text-muted" style="font-size:0.7rem;"></i>
+                    </a>
+                    <a href="javascript:void(0)" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-2" onclick="switchNavTab('address')">
+                        <span><i class="fa-solid fa-location-dot text-danger me-2"></i>Sổ địa chỉ nhận hàng</span>
+                        <i class="fa-solid fa-chevron-right text-muted" style="font-size:0.7rem;"></i>
+                    </a>
+                    <a href="javascript:void(0)" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-2" onclick="switchNavTab('notifs')">
+                        <span><i class="fa-solid fa-bell text-warning me-2"></i>Thông báo đơn hàng</span>
+                        <i class="fa-solid fa-chevron-right text-muted" style="font-size:0.7rem;"></i>
+                    </a>
+                </div>
+
+                <button class="btn btn-outline-danger btn-sm w-100 fw-semibold py-2 rounded-2" onclick="logoutAppCustomer()">
+                    <i class="fa-solid fa-right-from-bracket me-1"></i>Đăng Xuất Tài Khoản
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- THANH ĐIỀU HƯỚNG ĐÁY (BOTTOM NAVIGATION) -->
+    <nav class="bottom-nav">
+        <a class="nav-item-btn active" id="tabBtnShop" onclick="switchNavTab('shop')">
+            <i class="fa-solid fa-store"></i>
+            <span>Mua sắm</span>
+        </a>
+        <a class="nav-item-btn position-relative" id="tabBtnCart" onclick="switchNavTab('cart')">
+            <i class="fa-solid fa-cart-shopping"></i>
+            <span>Giỏ hàng</span>
+            <span class="nav-badge-count" id="appBottomCartBadge" style="display:none;">0</span>
+        </a>
+        <a class="nav-item-btn position-relative" id="tabBtnNotifs" onclick="switchNavTab('notifs')">
+            <i class="fa-solid fa-bell"></i>
+            <span>Thông báo</span>
+            <span class="nav-badge-count" id="appBottomNotifBadge" style="display:none;">0</span>
+        </a>
+        <a class="nav-item-btn" id="tabBtnOrders" onclick="switchNavTab('orders')">
+            <i class="fa-solid fa-box"></i>
+            <span>Đơn mua</span>
+        </a>
+        <a class="nav-item-btn" id="tabBtnAccount" onclick="switchNavTab('account')">
+            <i class="fa-solid fa-user"></i>
+            <span>Tôi</span>
+        </a>
+    </nav>
+
+    <!-- MODAL ĐĂNG NHẬP / ĐĂNG KÝ -->
+    <div class="bottom-modal-overlay" id="appAuthModal">
+        <div class="bottom-modal-card">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="fw-bold text-dark mb-0 fs-6" id="authModalTitle">ĐĂNG NHẬP</h6>
+                <button type="button" class="btn btn-sm btn-light rounded-circle" onclick="closeAuthModal()">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <ul class="nav nav-pills nav-fill mb-3 bg-light p-1 rounded-2">
+                <li class="nav-item">
+                    <button class="nav-link active py-1 small fw-semibold" id="btnTabLogin" onclick="switchAuthTab('login')">Đăng Nhập</button>
+                </li>
+                <li class="nav-item">
+                    <button class="nav-link py-1 small fw-semibold" id="btnTabRegister" onclick="switchAuthTab('register')">Đăng Ký</button>
+                </li>
+            </ul>
+
+            <div id="authAlertBox"></div>
+
+            <form id="formCustomerLogin" onsubmit="handleCustomerLogin(event)">
+                <div class="mb-2">
+                    <label class="small text-secondary fw-semibold">Tên đăng nhập</label>
+                    <input type="text" class="form-control form-control-sm" id="authLoginUser" placeholder="Tên đăng nhập" required>
+                </div>
+                <div class="mb-3">
+                    <label class="small text-secondary fw-semibold">Mật khẩu</label>
+                    <input type="password" class="form-control form-control-sm" id="authLoginPass" placeholder="Mật khẩu" required>
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm w-100 fw-semibold py-2 mb-2">
+                    Đăng Nhập
+                </button>
+                <button type="button" class="btn btn-light btn-sm w-100 border text-secondary" onclick="quickFillDemoCustomer()">
+                    Điền nhanh TK mẫu: <code>khachhang1</code> / <code>123456</code>
+                </button>
+            </form>
+
+            <form id="formCustomerRegister" style="display:none;" onsubmit="handleCustomerRegister(event)">
+                <div class="mb-2">
+                    <label class="small text-secondary fw-semibold">Họ và tên</label>
+                    <input type="text" class="form-control form-control-sm" id="authRegFullName" placeholder="Nguyễn Văn A" required>
+                </div>
+                <div class="mb-2">
+                    <label class="small text-secondary fw-semibold">Tên đăng nhập</label>
+                    <input type="text" class="form-control form-control-sm" id="authRegUser" placeholder="Tên đăng nhập mới" required>
+                </div>
+                <div class="mb-2">
+                    <label class="small text-secondary fw-semibold">Số điện thoại</label>
+                    <input type="tel" class="form-control form-control-sm" id="authRegPhone" placeholder="09xxxxxxxx" required>
+                </div>
+                <div class="mb-3">
+                    <label class="small text-secondary fw-semibold">Mật khẩu</label>
+                    <input type="password" class="form-control form-control-sm" id="authRegPass" placeholder="Mật khẩu" required>
+                </div>
+                <button type="submit" class="btn btn-success btn-sm w-100 fw-semibold py-2">
+                    Tạo Tài Khoản
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Bootstrap JS -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+
+<script>
+    const vnd = (n) => Number(n || 0).toLocaleString('vi-VN') + ' ₫';
+
+    let currentAppUser = null;
+    let cachedAppProducts = [];
+    let cachedAppCart = [];
+    let cachedAppAddresses = [];
+    let cachedAppPromotions = [];
+    let cachedAppOrders = [];
+    let cachedAppNotifs = [];
+    let cachedAppReviews = [];
+    let activeCategory = '';
+    let currentDetailProduct = null;
+    let selectedVoucherCode = '';
+    let selectedAppCartIds = new Set();
+    let uncheckedAppCartIds = new Set();
+    let mobGuestCart = JSON.parse(localStorage.getItem('dmv_mob_guest_cart') || '[]');
+    let mobGuestOrderCodes = JSON.parse(localStorage.getItem('dmv_mob_guest_orders') || '[]');
+    let nextMobGuestId = -1;
+    let lastTopNotifId = null;
+
+    function saveMobGuestState() {
+        localStorage.setItem('dmv_mob_guest_cart', JSON.stringify(mobGuestCart));
+        localStorage.setItem('dmv_mob_guest_orders', JSON.stringify(mobGuestOrderCodes));
+    }
+    let wishlistIds = JSON.parse(localStorage.getItem('tech_wishlist') || '[]');
+
+    window.addEventListener('DOMContentLoaded', () => {
+        checkAppSession();
+        loadAppData();
+        setInterval(loadAppData, 4000);
+    });
+
+    function showOrderNotificationBanner(title, msg, isError = false, showCartShortcut = false) {
+        const container = document.getElementById('appOrderToastContainer');
+        const div = document.createElement('div');
+        div.className = 'app-order-toast pulse-blink';
+        if (isError) div.style.borderLeftColor = '#ef4444';
+        div.innerHTML = `
+            <div class="d-flex justify-content-between align-items-start mb-1">
+                <strong class="text-white"><i class="fa-solid ${isError ? 'fa-circle-exclamation text-danger' : 'fa-bell text-warning'} me-1"></i>${title}</strong>
+                <button type="button" class="btn-close btn-close-white" style="font-size:0.6rem;" onclick="this.parentElement.parentElement.remove()"></button>
+            </div>
+            <div class="text-light opacity-90">${msg}</div>
+            ${showCartShortcut && !isError ? `<div class="mt-2"><button class="btn btn-warning btn-sm py-0 px-2 fw-bold" style="font-size:0.72rem;" onclick="this.closest('.app-order-toast').remove(); switchNavTab('cart');">🛒 Xem giỏ hàng</button></div>` : ''}
+            <div class="app-toast-bar"></div>
+        `;
+        container.appendChild(div);
+        setTimeout(() => {
+            if (div.parentElement) div.remove();
+        }, 4200);
+    }
+
+    // 1. PHÂN QUYỀN & SESSION KHÁCH HÀNG
+    function checkAppSession() {
+        const stored = sessionStorage.getItem('customerSession');
+        if (stored) {
+            try {
+                const parsed = JSON.parse(stored);
+                if (parsed && parsed.role === 'Customer') {
+                    currentAppUser = parsed;
+                } else {
+                    currentAppUser = null;
+                }
+            } catch (e) {
+                currentAppUser = null;
+            }
+        } else {
+            currentAppUser = null;
+        }
+
+        renderHeaderAuthState();
+        renderAccountTabState();
+    }
+
+    function renderHeaderAuthState() {
+        const container = document.getElementById('headerAuthContainer');
+        if (currentAppUser) {
+            container.innerHTML = `
+                <div class="d-flex align-items-center gap-1" style="cursor:pointer;" onclick="switchNavTab('account')">
+                    <i class="fa-solid fa-circle-user text-primary fs-5"></i>
+                    <span class="text-dark small fw-semibold text-truncate" style="max-width:85px;">${currentAppUser.full_name}</span>
+                </div>`;
+        } else {
+            container.innerHTML = `
+                <button class="btn btn-primary btn-sm py-1 px-2 fw-semibold" style="font-size:0.74rem;" onclick="openAuthModal('login')">
+                    Đăng nhập
+                </button>`;
+        }
+    }
+
+    function renderAccountTabState() {
+        const guestView = document.getElementById('accountGuestView');
+        const loggedView = document.getElementById('accountLoggedInView');
+        const cartGuest = document.getElementById('cartNotLoggedIn');
+        const addrGuest = document.getElementById('addrNotLoggedIn');
+        const ordersGuest = document.getElementById('ordersNotLoggedIn');
+        const checkoutSec = document.getElementById('boxCheckoutSection');
+        const addAddrForm = document.getElementById('boxAddAddressForm');
+
+        if (currentAppUser) {
+            if (guestView) guestView.style.display = 'none';
+            if (loggedView) loggedView.style.display = 'block';
+            if (cartGuest) cartGuest.style.display = 'none';
+            if (addrGuest) addrGuest.style.display = 'none';
+            if (ordersGuest) ordersGuest.style.display = 'none';
+            if (addAddrForm) addAddrForm.style.display = 'block';
+
+            document.getElementById('profFullName').innerText = currentAppUser.full_name;
+            document.getElementById('profUsername').innerText = '@' + currentAppUser.username;
+            document.getElementById('profEditName').value = currentAppUser.full_name;
+            document.getElementById('profEditPhone').value = currentAppUser.phone || '';
+            document.getElementById('adNewName').value = currentAppUser.full_name;
+            document.getElementById('adNewPhone').value = currentAppUser.phone || '';
+        } else {
+            if (guestView) guestView.style.display = 'block';
+            if (loggedView) loggedView.style.display = 'none';
+            if (cartGuest) cartGuest.style.display = 'none';
+            if (addrGuest) addrGuest.style.display = 'block';
+            if (ordersGuest) ordersGuest.style.display = 'none';
+            if (addAddrForm) addAddrForm.style.display = 'none';
+        }
+    }
+
+    function logoutAppCustomer() {
+        sessionStorage.removeItem('customerSession');
+        currentAppUser = null;
+        cachedAppCart = [];
+        selectedAppCartIds.clear();
+        uncheckedAppCartIds.clear();
+        selectedVoucherCode = '';
+        cachedAppAddresses = [];
+        cachedAppOrders = [];
+
+        document.getElementById('appBottomCartBadge').style.display = 'none';
+        renderHeaderAuthState();
+        renderAccountTabState();
+        renderCartScreen();
+        renderAddressesScreen();
+        renderOrdersScreen();
+        showAppAlert("Đã đăng xuất tài khoản", false);
+        switchNavTab('shop');
+    }
+
+    function openAuthModal(tab = 'login') {
+        document.getElementById('appAuthModal').style.display = 'flex';
+        document.getElementById('authAlertBox').innerHTML = '';
+        switchAuthTab(tab);
+    }
+
+    function closeAuthModal() {
+        document.getElementById('appAuthModal').style.display = 'none';
+    }
+
+    function switchAuthTab(tab) {
+        if (tab === 'login') {
+            document.getElementById('authModalTitle').innerText = 'ĐĂNG NHẬP';
+            document.getElementById('btnTabLogin').classList.add('active');
+            document.getElementById('btnTabRegister').classList.remove('active');
+            document.getElementById('formCustomerLogin').style.display = 'block';
+            document.getElementById('formCustomerRegister').style.display = 'none';
+        } else {
+            document.getElementById('authModalTitle').innerText = 'ĐĂNG KÝ TÀI KHOẢN';
+            document.getElementById('btnTabRegister').classList.add('active');
+            document.getElementById('btnTabLogin').classList.remove('active');
+            document.getElementById('formCustomerLogin').style.display = 'none';
+            document.getElementById('formCustomerRegister').style.display = 'block';
+        }
+    }
+
+    function quickFillDemoCustomer() {
+        document.getElementById('authLoginUser').value = 'khachhang1';
+        document.getElementById('authLoginPass').value = '123456';
+    }
+
+    async function handleCustomerLogin(e) {
+        e.preventDefault();
+        const u = document.getElementById('authLoginUser').value.trim();
+        const p = document.getElementById('authLoginPass').value.trim();
+        try {
+            const res = await fetch('/api/auth/login', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username: u, password: p, required_role: 'Customer' })
+            });
+            const d = await res.json();
+            if (d.success) {
+                sessionStorage.setItem('customerSession', JSON.stringify(d.user));
+                currentAppUser = d.user;
+                closeAuthModal();
+                checkAppSession();
+                loadAppData();
+                showAppAlert(`Xin chào, ${d.user.full_name}!`, false);
+            } else {
+                document.getElementById('authAlertBox').innerHTML = `<div class="alert alert-danger py-1 small">${d.message}</div>`;
+            }
+        } catch (err) {
+            document.getElementById('authAlertBox').innerHTML = `<div class="alert alert-danger py-1 small">Lỗi kết nối: ${err.message}</div>`;
+        }
+    }
+
+    async function handleCustomerRegister(e) {
+        e.preventDefault();
+        const fullName = document.getElementById('authRegFullName').value.trim();
+        const username = document.getElementById('authRegUser').value.trim();
+        const phone = document.getElementById('authRegPhone').value.trim();
+        const password = document.getElementById('authRegPass').value.trim();
+
+        try {
+            const res = await fetch('/api/auth/register', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ full_name: fullName, username: username, phone: phone, password: password })
+            });
+            const d = await res.json();
+            if (d.success) {
+                sessionStorage.setItem('customerSession', JSON.stringify(d.user));
+                currentAppUser = d.user;
+                closeAuthModal();
+                checkAppSession();
+                loadAppData();
+                showAppAlert("Đăng ký thành công!", false);
+            } else {
+                document.getElementById('authAlertBox').innerHTML = `<div class="alert alert-danger py-1 small">${d.message}</div>`;
+            }
+        } catch (err) {
+            document.getElementById('authAlertBox').innerHTML = `<div class="alert alert-danger py-1 small">Lỗi kết nối: ${err.message}</div>`;
+        }
+    }
+
+    // 2. NẠP DỮ LIỆU APP & KIỂM TRA THÔNG BÁO MỚI
+    async function loadAppData() {
+        const uid = currentAppUser ? currentAppUser.user_id : 0;
+        try {
+            const res = await fetch('/api/app/data/' + uid);
+            const json = await res.json();
+            if (!json.success) return;
+            const d = json.data;
+
+            cachedAppProducts = d.products || [];
+            cachedAppCart = d.cart || [];
+            cachedAppAddresses = d.addresses || [];
+            cachedAppPromotions = d.promotions || [];
+            cachedAppOrders = d.myOrders || [];
+            cachedAppNotifs = d.notifications || [];
+            cachedAppReviews = d.reviews || [];
+
+            // Kiểm tra thông báo mới từ hệ thống (VD: Admin vừa bấm C1 xác nhận đơn)
+            if (cachedAppNotifs.length > 0) {
+                const topNotif = cachedAppNotifs[0];
+                if (lastTopNotifId !== null && topNotif.notif_id > lastTopNotifId) {
+                    showOrderNotificationBanner(topNotif.title, topNotif.message);
+                }
+                lastTopNotifId = topNotif.notif_id;
+            }
+
+            if (currentAppUser) {
+                const statOrd = document.getElementById('profStatOrders');
+                const statAddr = document.getElementById('profStatAddresses');
+                if (statOrd) statOrd.innerText = cachedAppOrders.length;
+                if (statAddr) statAddr.innerText = cachedAppAddresses.length;
+            }
+
+            // Badge giỏ hàng
+            const badge = document.getElementById('appBottomCartBadge');
+            if (!currentAppUser) {
+                cachedAppCart = mobGuestCart.map((g, idx) => {
+                    const p = cachedAppProducts.find(x => x.product_id === g.product_id);
+                    if (!p) return null;
+                    if (!g.cart_id) g.cart_id = -(idx + 1);
+                    return {
+                        cart_id: g.cart_id,
+                        product_id: p.product_id,
+                        product_name: p.product_name,
+                        category: p.category,
+                        price: p.price,
+                        stock_quantity: p.stock_quantity,
+                        image_url: p.image_url,
+                        quantity: g.quantity
+                    };
+                }).filter(Boolean);
+            }
+
+            const cartQtySum = (cachedAppCart || []).reduce((s, i) => s + Number(i.quantity || 1), 0);
+            if (cartQtySum > 0) {
+                badge.innerText = cartQtySum;
+                badge.style.display = 'block';
+            } else {
+                badge.style.display = 'none';
+            }
+            const countBadge = document.getElementById('cartTotalItemsBadge');
+            if (countBadge) countBadge.innerText = cachedAppCart.length;
+
+            // Badge thông báo
+            const unreadNotifs = cachedAppNotifs.filter(n => !n.is_read).length;
+            const hBadge = document.getElementById('headerNotifBadge');
+            const bBadge = document.getElementById('appBottomNotifBadge');
+            if (unreadNotifs > 0) {
+                hBadge.innerText = unreadNotifs;
+                hBadge.style.display = 'inline-block';
+                bBadge.innerText = unreadNotifs;
+                bBadge.style.display = 'block';
+            } else {
+                hBadge.style.display = 'none';
+                bBadge.style.display = 'none';
+            }
+
+            renderHomeVouchers();
+            handleAppFilter();
+            renderCartScreen();
+            renderNotificationsScreen();
+            renderAddressesScreen();
+            renderOrdersScreen();
+
+        } catch (err) {
+            console.error("Lỗi nạp dữ liệu App:", err);
+        }
+    }
+
+    // HIỂN THỊ KHO VOUCHER CÓ ĐIỀU KIỆN & KHÔNG ĐIỀU KIỆN TRÊN TRANG CHỦ
+    function renderHomeVouchers() {
+        const strip = document.getElementById('homeVoucherStrip');
+        if (!strip) return;
+        strip.innerHTML = cachedAppPromotions.map(pr => {
+            const minVal = Number(pr.min_order_value) || 0;
+            const isCond = minVal > 0;
+            return `
+                <div class="voucher-ticket ${isCond ? 'cond' : ''}" onclick="selectVoucherFromHome('${pr.promo_code}')">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="fw-bold font-monospace ${isCond ? 'text-warning-emphasis' : 'text-primary'}" style="font-size:0.82rem;">${pr.promo_code}</span>
+                        <span class="badge ${isCond ? 'bg-warning-subtle text-warning-emphasis border border-warning' : 'bg-success-subtle text-success border border-success'}" style="font-size:0.65rem;">
+                            ${isCond ? 'Đơn >= ' + (minVal / 1000000) + 'tr' : 'Không điều kiện'}
+                        </span>
+                    </div>
+                    <div class="fw-bold text-danger" style="font-size:0.8rem;">Giảm ${pr.discount_percent}%</div>
+                    <div class="text-muted text-truncate" style="font-size:0.68rem;">${pr.description}</div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    function selectVoucherFromHome(code) {
+        selectedVoucherCode = code;
+        showOrderNotificationBanner("Đã lưu mã Voucher: " + code, "Mã giảm giá sẽ được tự động chọn trong Giỏ hàng của bạn!");
+    }
+
+    // 3. TÌM KIẾM NÂNG CAO (< > = & AND OR)
+    function removeAccents(str) {
+        if (!str) return '';
+        return str.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+    }
+
+    function parseNumeric(valStr) {
+        if (!valStr) return 0;
+        let s = String(valStr).trim().toLowerCase().replace(/,/g, '').replace(/\./g, '').replace(/₫/g, '');
+        if (s.endsWith('tr') || s.endsWith('m')) return parseFloat(s) * 1000000;
+        if (s.endsWith('k')) return parseFloat(s) * 1000;
+        return parseFloat(s) || 0;
+    }
+
+    function handleAppFilter() {
+        const query = document.getElementById('appSearchInput').value.trim();
+        let filtered = cachedAppProducts;
+
+        if (activeCategory !== '') {
+            filtered = filtered.filter(p => p.category === activeCategory);
+        }
+
+        if (query !== '') {
+            const orClauses = query.split(/\s+(?:or|OR|\|\||\|)\s+/);
+            filtered = filtered.filter(p => {
+                return orClauses.some(orClause => {
+                    const andClauses = orClause.split(/\s+(?:and|AND|&&|&)\s+/);
+                    return andClauses.every(clause => {
+                        const match = clause.trim().match(/^(gia|price|ton|stock|sl)\s*(>=|<=|!=|>|<|=)\s*(.+)$/i);
+                        if (match) {
+                            const field = match[1].toLowerCase();
+                            const op = match[2];
+                            const target = parseNumeric(match[3]);
+                            const actual = ['gia', 'price'].includes(field) ? Number(p.price) : Number(p.stock_quantity);
+                            if (op === '>') return actual > target;
+                            if (op === '<') return actual < target;
+                            if (op === '>=') return actual >= target;
+                            if (op === '<=') return actual <= target;
+                            if (op === '=') return actual === target;
+                            if (op === '!=') return actual !== target;
+                            return true;
+                        }
+                        const key = removeAccents(clause.trim());
+                        return removeAccents(p.product_name).includes(key) ||
+                               removeAccents(p.category).includes(key) ||
+                               removeAccents(p.supplier_name).includes(key);
+                    });
+                });
+            });
+        }
+
+        const sortMode = document.getElementById('appSortSelect').value;
+        if (sortMode === 'price_asc') {
+            filtered = [...filtered].sort((a, b) => (a.price || 0) - (b.price || 0));
+        } else if (sortMode === 'price_desc') {
+            filtered = [...filtered].sort((a, b) => (b.price || 0) - (a.price || 0));
+        } else if (sortMode === 'name') {
+            filtered = [...filtered].sort((a, b) => a.product_name.localeCompare(b.product_name));
+        }
+
+        renderAppGrid(filtered);
+    }
+
+    function selectAppCategory(el, cat) {
+        document.querySelectorAll('#catRoundContainer .category-node').forEach(c => c.classList.remove('active'));
+        el.classList.add('active');
+        activeCategory = cat;
+        handleAppFilter();
+    }
+
+    function applyAppQuery(el, q) {
+        document.querySelectorAll('.chip-container .chip-item').forEach(c => c.classList.remove('active'));
+        el.classList.add('active');
+        document.getElementById('appSearchInput').value = q;
+        handleAppFilter();
+    }
+
+    function clearAppSearch() {
+        document.getElementById('appSearchInput').value = '';
+        handleAppFilter();
+    }
+
+    function toggleWishlist(e, productId) {
+        e.stopPropagation();
+        const idx = wishlistIds.indexOf(productId);
+        if (idx > -1) wishlistIds.splice(idx, 1);
+        else wishlistIds.push(productId);
+        localStorage.setItem('tech_wishlist', JSON.stringify(wishlistIds));
+        handleAppFilter();
+    }
+
+    // 4. LƯỚI SẢN PHẨM 2 CỘT
+    function renderAppGrid(products) {
+        const grid = document.getElementById('appProductGrid');
+        if (!products || products.length === 0) {
+            grid.innerHTML = `<div class="col-12 text-center text-muted py-5 small">Không có sản phẩm nào phù hợp</div>`;
+            return;
+        }
+
+        grid.innerHTML = products.map(p => {
+            const hasPrice = p.price > 0;
+            const priceText = hasPrice ? vnd(p.price) : 'Chờ định giá';
+            const oldPriceText = hasPrice ? vnd(Math.round(p.price * 1.15)) : '';
+            const inStock = p.stock_quantity > 0;
+            const stockText = inStock ? `Còn ${p.stock_quantity} máy` : 'Tạm hết hàng';
+            const isFav = wishlistIds.includes(p.product_id);
+
+            return `
+                <div class="product-card" onclick="openProductDetailScreen(${p.product_id})">
+                    <button class="btn-wish ${isFav ? 'active' : ''}" onclick="toggleWishlist(event, ${p.product_id})">
+                        <i class="fa-solid fa-heart"></i>
+                    </button>
+                    <div class="product-img-wrapper">
+                        <img src="${(p.image_url || '').replace('auto=format', 'fm=jpg').replace('photo-1695048133142-1a20484d2569', 'photo-1510557880182-3d4d3cba35a5')}" alt="${p.product_name}" onerror="this.src='https://images.unsplash.com/photo-1544244015-0df4b3ffc6b0?w=600&fm=jpg&fit=crop&q=80'">
+                    </div>
+                    <div class="product-info">
+                        <div class="product-title" title="${p.product_name}">${p.product_name}</div>
+                        <div class="product-price-row">
+                            <span class="price-current">${priceText}</span>
+                            ${hasPrice ? `<span class="price-old">${oldPriceText}</span>` : ''}
+                        </div>
+                        <div class="product-meta">
+                            <span class="text-warning"><i class="fa-solid fa-star"></i> ${p.avg_rating || '5.0'}</span> • Đã bán ${p.sold_count || 0} • ${stockText}
+                        </div>
+                        <div class="product-actions">
+                            <button class="btn btn-light btn-sm flex-grow-1 border py-1" style="font-size:0.74rem;" onclick="event.stopPropagation(); openProductDetailScreen(${p.product_id})">
+                                Chi tiết
+                            </button>
+                            ${hasPrice && inStock ? `
+                                <button class="btn btn-primary btn-sm py-1 px-2" onclick="event.stopPropagation(); quickAddAppCart(${p.product_id})" title="Thêm vào giỏ">
+                                    <i class="fa-solid fa-cart-plus"></i>
+                                </button>
+                            ` : ''}
+                        </div>
+                    </div>
+                </div>`;
+        }).join('');
+    }
+
+    // 5. XEM CHI TIẾT SẢN PHẨM & ĐÁNH GIÁ
+    function openProductDetailScreen(productId) {
+        const product = cachedAppProducts.find(p => p.product_id === productId);
+        if (!product) return;
+        currentDetailProduct = product;
+
+        document.getElementById('dtTopTitle').innerText = product.product_name;
+        document.getElementById('dtName').innerText = product.product_name;
+        document.getElementById('dtCategoryBadge').innerText = product.category;
+        document.getElementById('dtSku').innerText = `Mã: #DMV-00${product.product_id} • Phân phối: ${product.supplier_name}`;
+        document.getElementById('dtImg').src = product.image_url;
+        document.getElementById('dtDesc').innerText = product.description;
+
+        const hasPrice = product.price > 0;
+        document.getElementById('dtPrice').innerText = hasPrice ? vnd(product.price) : 'Chờ định giá';
+        document.getElementById('dtOldPrice').innerText = hasPrice ? vnd(Math.round(product.price * 1.15)) : '';
+        document.getElementById('dtBadgeDisc').innerText = hasPrice ? '-15%' : 'Chờ giá';
+
+        const inStock = product.stock_quantity > 0;
+        document.getElementById('dtStockText').innerText = inStock ? `Tồn kho: Còn ${product.stock_quantity} máy` : 'Tình trạng: Tạm hết hàng';
+        document.getElementById('dtQtyInput').value = 1;
+
+        document.getElementById('btnDtAddToCart').disabled = !(hasPrice && inStock);
+        document.getElementById('btnDtBuyNow').disabled = !(hasPrice && inStock);
+
+        renderDetailReviews(product.product_id);
+        document.getElementById('screenProductDetail').style.display = 'flex';
+    }
+
+    function renderDetailReviews(productId) {
+        const list = cachedAppReviews.filter(r => r.product_id === productId);
+        const box = document.getElementById('dtReviewsList');
+        if (list.length === 0) {
+            box.innerHTML = `<div class="small text-muted py-2">Chưa có nhận xét nào cho sản phẩm này.</div>`;
+            return;
+        }
+        box.innerHTML = list.map(r => `
+            <div class="p-2 bg-white border rounded mb-1 small">
+                <div class="d-flex justify-content-between">
+                    <strong class="text-dark">${r.customer_name}</strong>
+                    <span class="text-warning">${'★'.repeat(r.rating || 5)}</span>
+                </div>
+                <div class="text-secondary mt-1">${r.comment}</div>
+            </div>
+        `).join('');
+    }
+
+    async function submitProductReview() {
+        if (!currentDetailProduct) return;
+        const comment = document.getElementById('revComment').value.trim();
+        const stars = document.getElementById('revStars').value;
+        if (!comment) return alert("Vui lòng nhập nội dung nhận xét!");
+
+        const res = await fetch('/api/app/reviews', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                product_id: currentDetailProduct.product_id,
+                user_id: currentAppUser ? currentAppUser.user_id : 0,
+                customer_name: currentAppUser ? currentAppUser.full_name : 'Khách mua hàng',
+                rating: stars,
+                comment: comment
+            })
+        });
+        const d = await res.json();
+        if (d.success) {
+            document.getElementById('revComment').value = '';
+            await loadAppData();
+            renderDetailReviews(currentDetailProduct.product_id);
+            showAppAlert(d.message, false);
+        }
+    }
+
+    function closeProductDetailScreen() {
+        document.getElementById('screenProductDetail').style.display = 'none';
+    }
+
+    function changeDetailQty(delta) {
+        const input = document.getElementById('dtQtyInput');
+        let val = parseInt(input.value) || 1;
+        val += delta;
+        if (val < 1) val = 1;
+        if (currentDetailProduct && val > currentDetailProduct.stock_quantity) {
+            val = currentDetailProduct.stock_quantity;
+            alert(`Kho chỉ còn ${currentDetailProduct.stock_quantity} máy!`);
+        }
+        input.value = val;
+    }
+
+    async function submitAddToCartFromDetail() {
+        if (!currentDetailProduct) return;
+        const qty = parseInt(document.getElementById('dtQtyInput').value) || 1;
+        await executeAppAddToCart(currentDetailProduct.product_id, qty, false);
+        closeProductDetailScreen();
+    }
+
+    async function submitBuyNowFromDetail() {
+        if (!currentDetailProduct) return;
+        const qty = parseInt(document.getElementById('dtQtyInput').value) || 1;
+        const ok = await executeAppAddToCart(currentDetailProduct.product_id, qty, true);
+        if (ok) {
+            closeProductDetailScreen();
+            switchNavTab('cart');
+        }
+    }
+
+    async function quickAddAppCart(productId) {
+        await executeAppAddToCart(productId, 1, false);
+    }
+
+    async function executeAppAddToCart(productId, quantity, isExclusiveBuyNow = false) {
+        const prod = cachedAppProducts.find(p => p.product_id === productId);
+        if (!prod || prod.price <= 0 || prod.stock_quantity <= 0) {
+            showOrderNotificationBanner("Chưa thể mua", "Sản phẩm chưa mở bán hoặc đã hết hàng.", true);
+            return false;
+        }
+
+        // HỖ TRỢ THÊM GIỎ & ĐẶT HÀNG KHÔNG CẦN ĐĂNG NHẬP TRÊN MOBILE APP
+        if (!currentAppUser) {
+            let ex = mobGuestCart.find(g => g.product_id === productId);
+            const nextQty = (ex ? ex.quantity : 0) + quantity;
+            if (nextQty > prod.stock_quantity) {
+                showOrderNotificationBanner("Vượt tồn kho", `Chỉ còn ${prod.stock_quantity} máy trong kho.`, true);
+                return false;
+            }
+            if (ex) {
+                ex.quantity = nextQty;
+            } else {
+                ex = { cart_id: nextMobGuestId--, product_id: productId, quantity };
+                mobGuestCart.push(ex);
+            }
+            saveMobGuestState();
+            await loadAppData();
+            if (isExclusiveBuyNow) {
+                uncheckedAppCartIds.clear();
+                selectedAppCartIds.clear();
+                cachedAppCart.forEach(item => {
+                    if (item.cart_id === ex.cart_id) selectedAppCartIds.add(item.cart_id);
+                    else uncheckedAppCartIds.add(item.cart_id);
+                });
+            } else {
+                uncheckedAppCartIds.delete(ex.cart_id);
+                selectedAppCartIds.add(ex.cart_id);
+                showOrderNotificationBanner("🛒 Đã thêm vào giỏ hàng!", `${prod.product_name} (x${quantity}) — đặt hàng không cần đăng nhập!`, false, true);
+            }
+            renderCartScreen();
+            return true;
+        }
+
+        try {
+            const res = await fetch('/api/app/cart', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ user_id: currentAppUser.user_id, product_id: productId, quantity: quantity })
+            });
+            const d = await res.json();
+            if (!d.success) {
+                showOrderNotificationBanner("Không thể thêm giỏ", d.message, true);
+                return false;
+            }
+            await loadAppData();
+
+            const addedCartId = d.data?.cart_id;
+            if (addedCartId) {
+                if (isExclusiveBuyNow) {
+                    uncheckedAppCartIds.clear();
+                    selectedAppCartIds.clear();
+                    cachedAppCart.forEach(item => {
+                        if (item.cart_id === addedCartId) selectedAppCartIds.add(item.cart_id);
+                        else uncheckedAppCartIds.add(item.cart_id);
+                    });
+                } else {
+                    uncheckedAppCartIds.delete(addedCartId);
+                    selectedAppCartIds.add(addedCartId);
+                    showOrderNotificationBanner("🛒 Đã thêm vào giỏ hàng!", `${prod.product_name} (x${quantity})`, false, true);
+                }
+                renderCartScreen();
+            }
+            return true;
+        } catch (err) {
+            showOrderNotificationBanner("Lỗi thêm giỏ", err.message, true);
+            return false;
+        }
+    }
+
+    function showAppAlert(msg, isErr = false) {
+        const box = document.getElementById('mobileAppAlert');
+        box.innerHTML = `
+            <div class="alert alert-${isErr ? 'danger' : 'success'} py-2 px-3 small m-2 rounded-2 shadow-sm d-flex align-items-center justify-content-between" role="alert">
+                <span><i class="fa-solid ${isErr ? 'fa-circle-exclamation' : 'fa-circle-check'} me-1"></i>${msg}</span>
+                <button type="button" class="btn-close py-0" onclick="this.parentElement.remove()"></button>
+            </div>`;
+        setTimeout(() => { if (box) box.innerHTML = ''; }, 3500);
+    }
+
+    // 6. GIỎ HÀNG, VOUCHER CÓ/KHÔNG ĐIỀU KIỆN & THANH TOÁN TIẾP TỤC MUA SẮM
+    function syncAppCartSelectionSets() {
+        const validIds = new Set((cachedAppCart || []).map(c => c.cart_id));
+        selectedAppCartIds.forEach(id => { if (!validIds.has(id)) selectedAppCartIds.delete(id); });
+        uncheckedAppCartIds.forEach(id => { if (!validIds.has(id)) uncheckedAppCartIds.delete(id); });
+        (cachedAppCart || []).forEach(c => {
+            if (!uncheckedAppCartIds.has(c.cart_id)) {
+                selectedAppCartIds.add(c.cart_id);
+            }
+        });
+    }
+
+    function toggleAppCartItemSelect(cartId, checked) {
+        if (checked) {
+            uncheckedAppCartIds.delete(cartId);
+            selectedAppCartIds.add(cartId);
+        } else {
+            selectedAppCartIds.delete(cartId);
+            uncheckedAppCartIds.add(cartId);
+        }
+        renderCartScreen();
+    }
+
+    function toggleAppCartSelectAll(checked) {
+        selectedAppCartIds.clear();
+        uncheckedAppCartIds.clear();
+        (cachedAppCart || []).forEach(c => {
+            if (checked) selectedAppCartIds.add(c.cart_id);
+            else uncheckedAppCartIds.add(c.cart_id);
+        });
+        renderCartScreen();
+    }
+
+    function evalAppPromo(pr, selectedItems) {
+        const subtotal = selectedItems.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+        if (!pr) return { ok: true, discount: 0, html: '' };
+        const pct = Number(pr.discount_percent) || 0;
+        const pType = (pr.promo_type || (Number(pr.min_order_value) > 0 ? 'ORDER_TOTAL' : 'NO_CONDITION')).toUpperCase();
+        const minVal = Number(pr.min_order_value) || 0;
+        if (subtotal === 0) return { ok: false, discount: 0, html: `Đã chọn <b>${pr.promo_code}</b> (-${pct}%). Tích sản phẩm để tính giảm giá.` };
+        if (pType === 'PRODUCT') {
+            const tPid = Number(pr.target_product_id) || 0;
+            const tCat = (pr.target_category || '').toLowerCase();
+            const matched = selectedItems.filter(i => (tPid > 0 ? i.product_id === tPid : (!tCat || (i.category || '').toLowerCase() === tCat)));
+            if (matched.length === 0) return { ok: false, discount: 0, html: `<i class="fa-solid fa-triangle-exclamation me-1"></i>Mã <b>${pr.promo_code}</b> chỉ áp dụng cho <b>${pr.target_product_name || pr.target_category}</b>!` };
+            const elig = matched.reduce((s, i) => s + i.price * i.quantity, 0);
+            const disc = Math.round(elig * pct / 100);
+            return { ok: true, discount: disc, html: `<i class="fa-solid fa-circle-check me-1"></i>Khuyến mãi theo sản phẩm (${pr.target_product_name || pr.target_category}): Giảm <b>${vnd(disc)}</b>` };
+        }
+        if (pType === 'ORDER_TOTAL' || minVal > 0) {
+            if (subtotal < minVal) return { ok: false, discount: 0, html: `<i class="fa-solid fa-triangle-exclamation me-1"></i>Cần chọn thêm <b>${vnd(minVal - subtotal)}</b> (Đơn tối thiểu ${vnd(minVal)})!` };
+            const disc = Math.round(subtotal * pct / 100);
+            return { ok: true, discount: disc, html: `<i class="fa-solid fa-circle-check me-1"></i>Đủ điều kiện tổng đơn >= ${vnd(minVal)}: Giảm <b>${vnd(disc)}</b>` };
+        }
+        const disc = Math.round(subtotal * pct / 100);
+        return { ok: true, discount: disc, html: `<i class="fa-solid fa-circle-check me-1"></i>Voucher không điều kiện: Giảm ngay <b>${vnd(disc)}</b>` };
+    }
+
+    function renderCartScreen() {
+        const container = document.getElementById('appCartContainer');
+        const checkoutSec = document.getElementById('boxCheckoutSection');
+        if (!container) return;
+
+        if (!cachedAppCart || cachedAppCart.length === 0) {
+            container.innerHTML = `
+                <div class="text-center py-5 bg-white rounded-3 border p-3">
+                    <i class="fa-solid fa-cart-arrow-down fa-3x text-muted mb-2"></i>
+                    <h6 class="fw-bold text-dark">Giỏ hàng đang trống</h6>
+                    <small class="text-muted d-block mb-3">Bạn có thể thêm sản phẩm và đặt hàng ngay mà không cần đăng nhập!</small>
+                    <button class="btn btn-primary btn-sm px-4 fw-semibold" onclick="switchNavTab('shop')">
+                        Tiếp Tục Mua Sắm
+                    </button>
+                </div>`;
+            if (checkoutSec) checkoutSec.style.display = 'none';
+            return;
+        }
+
+        syncAppCartSelectionSets();
+        if (checkoutSec) checkoutSec.style.display = 'block';
+        const selectedItems = cachedAppCart.filter(item => selectedAppCartIds.has(item.cart_id));
+        const allChecked = cachedAppCart.length > 0 && selectedItems.length === cachedAppCart.length;
+
+        const modeLbl = document.getElementById('lblMobileCheckoutMode');
+        const wrapSaved = document.getElementById('wrapAppSavedAddr');
+        const inpName = document.getElementById('appCheckoutCustName');
+        const inpPhone = document.getElementById('appCheckoutCustPhone');
+        if (currentAppUser) {
+            if (modeLbl) modeLbl.innerText = 'Thành viên: ' + currentAppUser.full_name;
+            if (wrapSaved) wrapSaved.style.display = 'block';
+            if (inpName && !inpName.value) inpName.value = currentAppUser.full_name || '';
+            if (inpPhone && !inpPhone.value) inpPhone.value = currentAppUser.phone || '';
+        } else {
+            if (modeLbl) modeLbl.innerText = 'Đặt không cần đăng nhập';
+            if (wrapSaved) wrapSaved.style.display = 'none';
+        }
+
+        const selectBarHtml = `
+            <div class="d-flex justify-content-between align-items-center p-2 mb-2 bg-success-subtle border border-success-subtle rounded-3">
+                <label class="d-flex align-items-center gap-2 mb-0 small fw-bold text-success-emphasis" style="cursor:pointer;">
+                    <input type="checkbox" class="form-check-input mt-0" ${allChecked ? 'checked' : ''} onchange="toggleAppCartSelectAll(this.checked)">
+                    Chọn tất cả (${selectedItems.length}/${cachedAppCart.length} sản phẩm)
+                </label>
+                <span class="small text-muted" style="font-size:0.7rem;">Tích món muốn đặt (tách đơn)</span>
+            </div>`;
+
+        container.innerHTML = selectBarHtml + cachedAppCart.map(c => {
+            const isChecked = selectedAppCartIds.has(c.cart_id);
+            const safeImg = (c.image_url || 'https://images.unsplash.com/photo-1544244015-0df4b3ffc6b0?w=600&fm=jpg&fit=crop&q=80').replace('auto=format', 'fm=jpg').replace('photo-1695048133142-1a20484d2569', 'photo-1510557880182-3d4d3cba35a5');
+            return `
+            <div class="d-flex align-items-center justify-content-between p-2 mb-2 rounded-3 border ${isChecked ? 'bg-success-subtle border-success' : 'bg-white'}">
+                <div class="d-flex align-items-center gap-2">
+                    <input type="checkbox" class="form-check-input mt-0 flex-shrink-0" ${isChecked ? 'checked' : ''} onchange="toggleAppCartItemSelect(${c.cart_id}, this.checked)">
+                    <img src="${safeImg}" style="width:44px;height:44px;object-fit:contain;" class="rounded border bg-white p-1">
+                    <div>
+                        <div class="fw-semibold small text-dark" style="font-size:0.78rem;">${c.product_name}</div>
+                        <div class="text-danger small fw-bold" style="font-size:0.75rem;">${vnd(c.price)}</div>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-1">
+                    <div class="input-group input-group-sm" style="width: 78px;">
+                        <button class="btn btn-outline-secondary py-0 px-1" onclick="updateAppCartQty(${c.cart_id}, ${c.quantity - 1})">-</button>
+                        <input type="text" class="form-control text-center py-0 px-0 fw-bold" style="font-size:0.75rem;" value="${c.quantity}" readonly>
+                        <button class="btn btn-outline-secondary py-0 px-1" onclick="updateAppCartQty(${c.cart_id}, ${c.quantity + 1})">+</button>
+                    </div>
+                    <button class="btn btn-outline-danger btn-sm py-0 px-2" onclick="deleteAppCartItem(${c.cart_id})"><i class="fa-solid fa-trash" style="font-size:0.75rem;"></i></button>
+                </div>
+            </div>`;
+        }).join('');
+
+        const addrSel = document.getElementById('appCheckoutAddrSelect');
+        if (currentAppUser && document.activeElement !== addrSel) {
+            const prevAddr = addrSel.value;
+            if (!cachedAppAddresses || cachedAppAddresses.length === 0) {
+                addrSel.innerHTML = '<option value="">-- Chưa có địa chỉ trong sổ --</option>';
+            } else {
+                addrSel.innerHTML = cachedAppAddresses.map(a => `
+                    <option value="${a.shipping_address}" ${prevAddr === a.shipping_address ? 'selected' : ''}>${a.recipient_name} - ${a.shipping_address}</option>
+                `).join('');
+            }
+        }
+
+        // Render danh sách Voucher 3 loại
+        const promoSel = document.getElementById('appCheckoutPromoSelect');
+        if (selectedVoucherCode && !cachedAppPromotions.some(p => p.promo_code === selectedVoucherCode)) {
+            selectedVoucherCode = '';
+        }
+        if (document.activeElement !== promoSel) {
+            promoSel.innerHTML = '<option value="">-- Không áp dụng Voucher --</option>' +
+                cachedAppPromotions.map(pr => {
+                    const ev = evalAppPromo(pr, selectedItems);
+                    const pType = (pr.promo_type || (Number(pr.min_order_value) > 0 ? 'ORDER_TOTAL' : 'NO_CONDITION')).toUpperCase();
+                    const condText = pType === 'PRODUCT'
+                        ? (pr.target_product_name || pr.target_category)
+                        : (pType === 'ORDER_TOTAL' ? `Đơn từ ${vnd(pr.min_order_value)}` : 'Mọi đơn hàng');
+                    return `
+                        <option value="${pr.promo_code}" ${selectedVoucherCode === pr.promo_code ? 'selected' : ''}>
+                            ${pr.promo_code} (-${pr.discount_percent}%) - ${condText} (${ev.ok ? 'Đủ ĐK' : 'Chưa đủ'})
+                        </option>
+                    `;
+                }).join('');
+        }
+
+        renderQuickVouchersWrap(selectedItems);
+        calcAppCartSummary();
+    }
+
+    function renderQuickVouchersWrap(selectedItems) {
+        const wrap = document.getElementById('appQuickVouchersWrap');
+        const clearBtn = document.getElementById('btnClearAppVoucher');
+        if (clearBtn) clearBtn.style.display = selectedVoucherCode ? 'inline-block' : 'none';
+        if (!wrap) return;
+        const items = Array.isArray(selectedItems) ? selectedItems : (cachedAppCart || []).filter(item => selectedAppCartIds.has(item.cart_id));
+        wrap.innerHTML = (cachedAppPromotions || []).map(pr => {
+            const active = selectedVoucherCode === pr.promo_code;
+            const ev = evalAppPromo(pr, items);
+            const cls = active ? 'btn-success text-white' : (ev.ok ? 'btn-outline-success' : 'btn-outline-secondary');
+            return `<button type="button" class="btn ${cls} btn-sm py-0 px-2" style="font-size:0.68rem;" onclick="onAppPromoChange('${active ? '' : pr.promo_code}')">${pr.promo_code} (-${pr.discount_percent}%)</button>`;
+        }).join('');
+    }
+
+    function onAppPromoChange(code) {
+        selectedVoucherCode = code || '';
+        const promoSel = document.getElementById('appCheckoutPromoSelect');
+        if (promoSel) promoSel.value = selectedVoucherCode;
+        const selectedItems = (cachedAppCart || []).filter(item => selectedAppCartIds.has(item.cart_id));
+        renderQuickVouchersWrap(selectedItems);
+        calcAppCartSummary();
+    }
+
+    function clearAppVoucher() {
+        onAppPromoChange('');
+    }
+
+    async function updateAppCartQty(cartId, newQty) {
+        if (newQty <= 0) {
+            await deleteAppCartItem(cartId);
+            return;
+        }
+        if (cartId < 0) {
+            const g = mobGuestCart.find(x => x.cart_id === cartId);
+            if (g) g.quantity = newQty;
+            saveMobGuestState();
+            loadAppData();
+            return;
+        }
+        await fetch('/api/app/cart/' + cartId, {
+            method: 'PUT', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ quantity: newQty })
+        });
+        loadAppData();
+    }
+
+    async function deleteAppCartItem(cartId) {
+        selectedAppCartIds.delete(cartId);
+        uncheckedAppCartIds.delete(cartId);
+        if (cartId < 0) {
+            mobGuestCart = mobGuestCart.filter(g => g.cart_id !== cartId);
+            saveMobGuestState();
+            loadAppData();
+            return;
+        }
+        await fetch('/api/app/cart/' + cartId, { method: 'DELETE' });
+        loadAppData();
+    }
+
+    function calcAppCartSummary() {
+        const selectedItems = (cachedAppCart || []).filter(item => selectedAppCartIds.has(item.cart_id));
+        const subtotal = selectedItems.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+        document.getElementById('appLblSubtotal').innerText = vnd(subtotal);
+
+        const hintEl = document.getElementById('voucherConditionHint');
+        const pr = selectedVoucherCode ? cachedAppPromotions.find(p => p.promo_code === selectedVoucherCode) : null;
+        const ev = evalAppPromo(pr, selectedItems);
+        if (hintEl) {
+            hintEl.className = 'small mt-1 fw-semibold ' + (pr ? (ev.ok ? 'text-success' : 'text-danger') : 'text-muted');
+            hintEl.innerHTML = ev.html;
+        }
+
+        document.getElementById('appLblDiscount').innerText = '-' + vnd(ev.discount);
+        document.getElementById('appLblTotal').innerText = vnd(Math.max(0, subtotal - ev.discount));
+        const btn = document.getElementById('btnAppCheckoutSubmit');
+        if (btn && !btn.disabled) {
+            btn.innerHTML = selectedItems.length > 0
+                ? `<i class="fa-solid fa-check-circle me-1"></i>Mua Hàng (${selectedItems.length} món) &amp; Tiếp Tục Mua Hàng`
+                : `<i class="fa-solid fa-square-check me-1"></i>Tích chọn sản phẩm để đặt hàng`;
+        }
+    }
+
+    // THANH TOÁN KHÔNG CẦN LOGIN + TÁCH ĐƠN -> THÔNG BÁO NHẤP NHÁY -> QUAY VỀ MUA SẮM
+    async function submitAppCheckout() {
+        const selectedItems = (cachedAppCart || []).filter(c => selectedAppCartIds.has(c.cart_id));
+        if (selectedItems.length === 0) {
+            showOrderNotificationBanner("Chưa chọn sản phẩm", "Vui lòng tích chọn ít nhất 1 sản phẩm trong giỏ để đặt đơn!", true);
+            return;
+        }
+
+        const custName = (document.getElementById('appCheckoutCustName')?.value || '').trim() || (currentAppUser?.full_name || '');
+        const custPhone = (document.getElementById('appCheckoutCustPhone')?.value || '').trim() || (currentAppUser?.phone || '');
+        if (!custName || !custPhone) {
+            showOrderNotificationBanner("Thiếu thông tin", "Vui lòng nhập Họ tên và Số điện thoại nhận hàng!", true);
+            return;
+        }
+
+        const addrSel = currentAppUser ? (document.getElementById('appCheckoutAddrSelect').value || '') : '';
+        const addrNew = document.getElementById('appCheckoutAddrNew').value.trim();
+        const finalAddr = addrNew !== '' ? addrNew : addrSel;
+
+        if (!finalAddr) {
+            showOrderNotificationBanner("Thiếu địa chỉ", "Vui lòng chọn hoặc nhập địa chỉ giao hàng!", true);
+            return;
+        }
+
+        const promoCode = selectedVoucherCode || '';
+        const payMethod = document.getElementById('appCheckoutPayment').value;
+
+        try {
+            document.getElementById('btnAppCheckoutSubmit').disabled = true;
+            document.getElementById('btnAppCheckoutSubmit').innerText = 'Đang xử lý đặt hàng...';
+
+            const payload = {
+                user_id: currentAppUser ? currentAppUser.user_id : 0,
+                customer_name: custName,
+                customer_phone: custPhone,
+                shipping_address: finalAddr,
+                promo_code: promoCode,
+                payment_method: payMethod
+            };
+            if (currentAppUser) {
+                payload.selected_cart_ids = selectedItems.map(c => c.cart_id);
+            } else {
+                payload.guest_items = selectedItems.map(c => ({ product_id: c.product_id, quantity: c.quantity }));
+            }
+
+            const res = await fetch('/api/app/checkout', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const d = await res.json();
+            if (d.success) {
+                if (!currentAppUser) {
+                    const placedIds = new Set(selectedItems.map(i => i.cart_id));
+                    mobGuestCart = mobGuestCart.filter(g => !placedIds.has(g.cart_id));
+                    if (d.data?.invoiceCode && !mobGuestOrderCodes.includes(d.data.invoiceCode)) {
+                        mobGuestOrderCodes.unshift(d.data.invoiceCode);
+                    }
+                    saveMobGuestState();
+                }
+
+                document.getElementById('appCheckoutAddrNew').value = '';
+                selectedVoucherCode = '';
+                selectedItems.forEach(c => {
+                    selectedAppCartIds.delete(c.cart_id);
+                    uncheckedAppCartIds.delete(c.cart_id);
+                });
+
+                showOrderNotificationBanner(
+                    `🎉 Đặt hàng thành công #${d.data?.invoiceCode || ''}!`,
+                    d.message
+                );
+
+                await loadAppData();
+                switchNavTab('shop');
+            } else {
+                showOrderNotificationBanner("Không thể áp dụng / Đặt hàng", d.message, true);
+            }
+        } catch (err) {
+            showOrderNotificationBanner("Lỗi kết nối", err.message, true);
+        } finally {
+            document.getElementById('btnAppCheckoutSubmit').disabled = false;
+            calcAppCartSummary();
+        }
+    }
+
+    // 7. MÀN HÌNH THÔNG BÁO
+    function renderNotificationsScreen() {
+        const container = document.getElementById('appNotificationsContainer');
+        if (!container) return;
+        if (!cachedAppNotifs || cachedAppNotifs.length === 0) {
+            container.innerHTML = `<div class="text-center text-muted py-5 small bg-white rounded-3 border">Chưa có thông báo nào</div>`;
+            return;
+        }
+        container.innerHTML = cachedAppNotifs.map(n => `
+            <div class="card p-3 mb-2 border rounded-3 ${!n.is_read ? 'border-primary bg-primary-subtle' : 'bg-white'}">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <span class="fw-bold small text-dark"><i class="fa-solid fa-bell text-primary me-1"></i>${n.title}</span>
+                    <small class="text-muted" style="font-size:0.7rem;">${n.created_at || ''}</small>
+                </div>
+                <div class="small text-secondary">${n.message}</div>
+            </div>
+        `).join('');
+    }
+
+    async function markCustomerNotifsRead() {
+        const uid = currentAppUser ? currentAppUser.user_id : 0;
+        await fetch('/api/notifications/read', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ target_role: 'Customer', user_id: uid })
+        });
+        loadAppData();
+    }
+
+    // 8. SỔ ĐỊA CHỈ & LỊCH SỬ ĐƠN MUA
+    function renderAddressesScreen() {
+        const container = document.getElementById('appAddressesContainer');
+        if (!container) return;
+
+        if (!currentAppUser) {
+            container.innerHTML = '';
+            return;
+        }
+
+        if (!cachedAppAddresses || cachedAppAddresses.length === 0) {
+            container.innerHTML = `<div class="text-center text-muted py-3 small">Chưa có địa chỉ nào trong sổ</div>`;
+            return;
+        }
+        container.innerHTML = cachedAppAddresses.map(a => `
+            <div class="card p-2 mb-2 border rounded-3 bg-white">
+                <div class="d-flex justify-content-between align-items-start">
+                    <div>
+                        <div class="fw-semibold small text-dark"><i class="fa-solid fa-user me-1 text-primary"></i>${a.recipient_name} (${a.phone})</div>
+                        <small class="text-secondary d-block mt-1">${a.shipping_address}</small>
+                    </div>
+                    <button class="btn btn-outline-danger btn-sm py-0 px-2" onclick="deleteCustomerAddress(${a.address_id})" title="Xóa">
+                        <i class="fa-solid fa-trash" style="font-size:0.75rem;"></i>
+                    </button>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    async function submitAddAddress() {
+        if (!currentAppUser) {
+            openAuthModal('login');
+            return;
+        }
+        const name = document.getElementById('adNewName').value.trim();
+        const phone = document.getElementById('adNewPhone').value.trim();
+        const text = document.getElementById('adNewText').value.trim();
+        if (!name || !phone || !text) {
+            alert("Vui lòng điền đủ họ tên, SĐT và địa chỉ!");
+            return;
+        }
+        const res = await fetch('/api/app/address', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ user_id: currentAppUser.user_id, recipient_name: name, phone: phone, shipping_address: text })
+        });
+        const d = await res.json();
+        showAppAlert(d.message, !d.success);
+        if (d.success) {
+            document.getElementById('adNewText').value = '';
+            loadAppData();
+        }
+    }
+
+    async function deleteCustomerAddress(addressId) {
+        if (!confirm("Bạn có muốn xóa địa chỉ này?")) return;
+        const res = await fetch(`/api/app/address/${addressId}?userId=${currentAppUser.user_id}`, { method: 'DELETE' });
+        const d = await res.json();
+        showAppAlert(d.message, !d.success);
+        loadAppData();
+    }
+
+    function renderOrdersScreen() {
+        const container = document.getElementById('appOrdersContainer');
+        if (!container) return;
+
+        if (!currentAppUser) {
+            container.innerHTML = '';
+            return;
+        }
+
+        if (!cachedAppOrders || cachedAppOrders.length === 0) {
+            container.innerHTML = `
+                <div class="text-center py-5 bg-white rounded-3 border p-3">
+                    <i class="fa-solid fa-receipt fa-3x text-muted mb-2"></i>
+                    <h6 class="fw-bold text-dark">Chưa có đơn hàng nào</h6>
+                    <small class="text-muted d-block mb-3">Các đơn hàng bạn đã mua sẽ hiển thị tại đây.</small>
+                    <button class="btn btn-outline-primary btn-sm px-3 fw-semibold" onclick="switchNavTab('shop')">
+                        Khám Phá Sản Phẩm
+                    </button>
+                </div>`;
+            return;
+        }
+
+        container.innerHTML = cachedAppOrders.map(o => {
+            const st = o.status || 'Chờ xác nhận';
+            const canCancel = st === 'Chờ xác nhận';
+            return `
+                <div class="card p-3 mb-2 border rounded-3 bg-white">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="fw-bold text-primary font-monospace">${o.invoice_code}</span>
+                        <span class="badge ${st === 'Chờ xác nhận' ? 'bg-warning-subtle text-warning-emphasis border border-warning' : (st === 'Đã hủy' ? 'bg-danger-subtle text-danger border border-danger' : 'bg-success-subtle text-success border border-success')}" style="font-size:0.7rem;">
+                            ${st}
+                        </span>
+                    </div>
+                    <small class="text-muted d-block mb-1" style="font-size:0.7rem;"><i class="fa-regular fa-clock me-1"></i>${o.created_at || ''}</small>
+                    <div class="fw-semibold small text-dark mt-1" style="font-size:0.8rem;">${o.items_summary}</div>
+                    <small class="text-muted d-block mt-1" style="font-size:0.72rem;"><i class="fa-solid fa-location-dot text-danger me-1"></i>${o.shipping_address}</small>
+                    <div class="d-flex justify-content-between align-items-center pt-2 mt-2 border-top" style="font-size:0.75rem;">
+                        <span class="text-muted">${o.payment_method}</span>
+                        <span class="fw-bold text-danger fs-6">${vnd(o.final_amount)}</span>
+                    </div>
+                    <div class="mt-2 d-flex justify-content-end gap-2">
+                        <button class="btn btn-outline-success btn-sm py-0 px-2" style="font-size:0.72rem;" onclick="reorderMyOrder(${o.order_id})">
+                            <i class="fa-solid fa-rotate-right me-1"></i>Mua lại
+                        </button>
+                        ${canCancel ? `
+                            <button class="btn btn-outline-danger btn-sm py-0 px-2" style="font-size:0.72rem;" onclick="cancelMyOrder(${o.order_id})">
+                                <i class="fa-solid fa-ban me-1"></i>Hủy đơn hàng
+                            </button>
+                        ` : ''}
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    async function reorderMyOrder(orderId) {
+        if (!currentAppUser) return;
+        const res = await fetch('/api/app/orders/' + orderId + '/reorder', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ user_id: currentAppUser.user_id })
+        });
+        const d = await res.json();
+        showAppAlert(d.message, !d.success);
+        if (d.success) {
+            await loadAppData();
+            const readdedIds = d.data?.cart_ids || [];
+            if (readdedIds.length > 0) {
+                const set = new Set(readdedIds);
+                selectedAppCartIds.clear();
+                uncheckedAppCartIds.clear();
+                cachedAppCart.forEach(item => {
+                    if (set.has(item.cart_id)) selectedAppCartIds.add(item.cart_id);
+                    else uncheckedAppCartIds.add(item.cart_id);
+                });
+            }
+            switchNavTab('cart');
+        }
+    }
+
+    async function cancelMyOrder(orderId) {
+        if (!confirm("Bạn muốn hủy đơn hàng đang chờ xác nhận này?")) return;
+        const res = await fetch('/api/app/orders/' + orderId + '/cancel', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ user_id: currentAppUser.user_id })
+        });
+        const d = await res.json();
+        showOrderNotificationBanner(d.success ? "Đã hủy đơn hàng" : "Lỗi", d.message, !d.success);
+        loadAppData();
+    }
+
+    async function submitUpdateProfile() {
+        if (!currentAppUser) return;
+        const name = document.getElementById('profEditName').value.trim();
+        const phone = document.getElementById('profEditPhone').value.trim();
+        if (!name || !phone) {
+            alert("Vui lòng nhập họ tên và SĐT!");
+            return;
+        }
+        const res = await fetch(`/api/app/profile/${currentAppUser.user_id}`, {
+            method: 'PUT', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ full_name: name, phone: phone })
+        });
+        const d = await res.json();
+        showAppAlert(d.message, !d.success);
+        if (d.success) {
+            currentAppUser.full_name = name;
+            currentAppUser.phone = phone;
+            sessionStorage.setItem('customerSession', JSON.stringify(currentAppUser));
+            checkAppSession();
+        }
+    }
+
+    function switchNavTab(tabName) {
+        document.querySelectorAll('.app-screen-content').forEach(s => s.style.display = 'none');
+        document.querySelectorAll('.bottom-nav .nav-item-btn').forEach(b => b.classList.remove('active'));
+        closeProductDetailScreen();
+
+        if (tabName === 'shop') {
+            document.getElementById('tab-screen-shop').style.display = 'block';
+            document.getElementById('tabBtnShop').classList.add('active');
+        } else if (tabName === 'cart') {
+            document.getElementById('tab-screen-cart').style.display = 'block';
+            document.getElementById('tabBtnCart').classList.add('active');
+            renderCartScreen();
+        } else if (tabName === 'notifs') {
+            document.getElementById('tab-screen-notifs').style.display = 'block';
+            document.getElementById('tabBtnNotifs').classList.add('active');
+            markCustomerNotifsRead();
+            renderNotificationsScreen();
+        } else if (tabName === 'address') {
+            document.getElementById('tab-screen-address').style.display = 'block';
+        } else if (tabName === 'orders') {
+            document.getElementById('tab-screen-orders').style.display = 'block';
+            document.getElementById('tabBtnOrders').classList.add('active');
+            renderOrdersScreen();
+        } else if (tabName === 'account') {
+            document.getElementById('tab-screen-account').style.display = 'block';
+            document.getElementById('tabBtnAccount').classList.add('active');
+            renderAccountTabState();
+        }
+    }
+</script>
+</body>
+</html>
