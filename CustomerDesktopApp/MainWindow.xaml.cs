@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
@@ -226,7 +227,21 @@ namespace DienMayVietApp
             BtnNavOrders.Style = viewName == "Orders" ? primaryStyle : outlineStyle;
             BtnNavAccount.Style = viewName == "Account" ? primaryStyle : outlineStyle;
 
+            UpdateQuickReturnInvoiceBar();
             if (viewName == "Notifs") _ = MarkNotificationsReadAsync();
+        }
+
+        private void UpdateQuickReturnInvoiceBar()
+        {
+            if (BarQuickReturnInvoice == null) return;
+            int qtySum = _cachedCart.Sum(c => c.quantity);
+            double subSum = _cachedCart.Sum(c => c.price * c.quantity);
+            bool showBar = qtySum > 0 && (_currentView == "Shop" || _currentView == "Detail" || _currentView == "Wishlist");
+            BarQuickReturnInvoice.Visibility = showBar ? Visibility.Visible : Visibility.Collapsed;
+            if (showBar && TxtQuickReturnInvoiceSummary != null)
+            {
+                TxtQuickReturnInvoiceSummary.Text = $"🛒 Đang chọn {qtySum} món trong hóa đơn đặt hàng (Tạm tính: {Vnd(subSum)})";
+            }
         }
 
         private void Logo_Click(object sender, MouseButtonEventArgs e) => SwitchView("Shop");
@@ -367,6 +382,7 @@ namespace DienMayVietApp
                 BtnNavCart.Content = $"🛒 Giỏ hàng ({cartQtyCount})";
                 BtnNavNotifs.Content = unreadNotifs > 0 ? $"🔔 Thông báo ({unreadNotifs})" : "🔔 Thông báo";
                 BtnNavWishlist.Content = $"❤️ Yêu thích ({wishCount})";
+                UpdateQuickReturnInvoiceBar();
 
                 RenderVoucherStrip();
                 FilterAndRenderProducts();
@@ -415,6 +431,7 @@ namespace DienMayVietApp
         {
             if (pr == null) return "NO_CONDITION";
             string t = (pr.promo_type ?? "").Trim().ToUpperInvariant();
+            if (t == "COMBO_QTY") return "COMBO_QTY";
             if (t == "PRODUCT") return "PRODUCT";
             if (t == "ORDER_TOTAL" || pr.min_order_value > 0) return "ORDER_TOTAL";
             return "NO_CONDITION";
@@ -424,21 +441,38 @@ namespace DienMayVietApp
         {
             double subtotal = selectedItems.Sum(i => i.price * i.quantity);
             if (pr == null)
-                return (true, 0, "Hỗ trợ đủ 3 loại Voucher: Không điều kiện, Theo tổng tiền đơn, Theo sản phẩm/danh mục.");
+                return (true, 0, "Hỗ trợ đủ 4 loại Voucher: Không điều kiện, Theo tổng đơn, Theo sản phẩm, Combo số lượng.");
 
             if (subtotal <= 0)
                 return (false, 0, $"Đã chọn mã {pr.promo_code} (-{pr.discount_percent}%). Tích chọn sản phẩm bên trái để tính giảm giá.");
 
             string pType = GetNormalizedPromoType(pr);
+            if (pType == "COMBO_QTY")
+            {
+                int minQ = Math.Max(2, pr.min_qty);
+                int curQ = selectedItems.Sum(i => i.quantity);
+                if (curQ < minQ)
+                    return (false, 0, $"Mã {pr.promo_code} yêu cầu mua gộp tối thiểu {minQ} sản phẩm (hiện chọn {curQ} SP).");
+                double comboDisc = Math.Round(subtotal * pr.discount_percent / 100.0);
+                return (true, comboDisc, $"✓ Đủ Combo >= {minQ} sản phẩm: Giảm {Vnd(comboDisc)}");
+            }
+
             if (pType == "PRODUCT")
             {
+                var detailSet = (pr.details != null && pr.details.Count > 0)
+                    ? new HashSet<int>(pr.details.Select(d => d.product_id))
+                    : null;
                 var matched = selectedItems.Where(i =>
                     pr.target_product_id > 0
                         ? i.product_id == pr.target_product_id
-                        : (string.IsNullOrEmpty(pr.target_category) || string.Equals(i.category, pr.target_category, StringComparison.OrdinalIgnoreCase))
+                        : (!string.IsNullOrEmpty(pr.target_category)
+                            ? string.Equals(i.category, pr.target_category, StringComparison.OrdinalIgnoreCase)
+                            : (detailSet == null || detailSet.Contains(i.product_id)))
                 ).ToList();
 
-                string targetName = !string.IsNullOrWhiteSpace(pr.target_product_name) ? pr.target_product_name : $"Danh mục {pr.target_category}";
+                string targetName = !string.IsNullOrWhiteSpace(pr.target_product_name)
+                    ? pr.target_product_name
+                    : (!string.IsNullOrWhiteSpace(pr.target_category) ? $"Danh mục {pr.target_category}" : "sản phẩm chỉ định");
                 if (matched.Count == 0)
                     return (false, 0, $"Mã {pr.promo_code} chỉ áp dụng cho {targetName}. Giỏ đã chọn chưa có sản phẩm phù hợp.");
 
@@ -473,19 +507,24 @@ namespace DienMayVietApp
                 string pType = GetNormalizedPromoType(pr);
                 bool isOrderTotal = pType == "ORDER_TOTAL";
                 bool isProduct = pType == "PRODUCT";
+                bool isCombo = pType == "COMBO_QTY";
 
                 Brush borderColor = isProduct
                     ? new SolidColorBrush(Color.FromRgb(147, 197, 253))
-                    : (isOrderTotal ? new SolidColorBrush(Color.FromRgb(253, 230, 138)) : MintBorderBrush);
+                    : (isCombo ? new SolidColorBrush(Color.FromRgb(252, 165, 165))
+                        : (isOrderTotal ? new SolidColorBrush(Color.FromRgb(253, 230, 138)) : MintBorderBrush));
                 Brush badgeBg = isProduct
                     ? new SolidColorBrush(Color.FromRgb(219, 234, 254))
-                    : (isOrderTotal ? new SolidColorBrush(Color.FromRgb(254, 243, 199)) : new SolidColorBrush(Color.FromRgb(220, 252, 231)));
+                    : (isCombo ? new SolidColorBrush(Color.FromRgb(254, 226, 226))
+                        : (isOrderTotal ? new SolidColorBrush(Color.FromRgb(254, 243, 199)) : new SolidColorBrush(Color.FromRgb(220, 252, 231))));
                 Brush accentFg = isProduct
                     ? new SolidColorBrush(Color.FromRgb(29, 78, 216))
-                    : (isOrderTotal ? new SolidColorBrush(Color.FromRgb(180, 83, 9)) : GreenDarkBrush);
+                    : (isCombo ? RedAccentBrush
+                        : (isOrderTotal ? new SolidColorBrush(Color.FromRgb(180, 83, 9)) : GreenDarkBrush));
                 string badgeText = isProduct
                     ? (!string.IsNullOrWhiteSpace(pr.target_product_name) ? pr.target_product_name : pr.target_category)
-                    : (isOrderTotal ? $"Đơn từ {pr.min_order_value / 1000000:0.#} triệu" : "Áp dụng mọi đơn");
+                    : (isCombo ? $"Combo >= {Math.Max(2, pr.min_qty)} SP"
+                        : (isOrderTotal ? $"Đơn từ {pr.min_order_value / 1000000:0.#} triệu" : "Áp dụng mọi đơn"));
 
                 var card = new Border
                 {
@@ -632,10 +671,10 @@ namespace DienMayVietApp
 
             if (!string.IsNullOrEmpty(rawQuery))
             {
-                var orParts = Regex.Split(rawQuery, @"\s*(?:\|\||OR)\s*", RegexOptions.IgnoreCase);
+                var orParts = Regex.Split(rawQuery, @"\s*(?:\|\||OR|HOẶC|HOAC)\s*", RegexOptions.IgnoreCase);
                 list = list.Where(p => orParts.Any(orGroup =>
                 {
-                    var andParts = Regex.Split(orGroup, @"\s*(?:&|AND)\s*", RegexOptions.IgnoreCase);
+                    var andParts = Regex.Split(orGroup, @"\s*(?:&&?|AND|VÀ|VA)\s*", RegexOptions.IgnoreCase);
                     return andParts.All(cond => EvaluateSingleProductCondition(p, cond));
                 }));
             }
@@ -699,11 +738,24 @@ namespace DienMayVietApp
                 }
             }
 
-            string kw = cond.ToLower();
-            return (p.product_name ?? "").ToLower().Contains(kw)
-                || (p.category ?? "").ToLower().Contains(kw)
-                || (p.brand ?? "").ToLower().Contains(kw)
-                || (p.supplier_name ?? "").ToLower().Contains(kw);
+            string kw = StripDiacritics(cond);
+            return StripDiacritics(p.product_name).Contains(kw)
+                || StripDiacritics(p.category).Contains(kw)
+                || StripDiacritics(p.brand).Contains(kw)
+                || StripDiacritics(p.supplier_name).Contains(kw);
+        }
+
+        private static string StripDiacritics(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return "";
+            string norm = text.Normalize(NormalizationForm.FormD);
+            var sb = new StringBuilder(norm.Length);
+            foreach (char c in norm)
+            {
+                if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
+                    sb.Append(c);
+            }
+            return sb.ToString().Normalize(NormalizationForm.FormC).Replace('đ', 'd').Replace('Đ', 'd').ToLowerInvariant();
         }
 
         private Border BuildProductCard(ProductModel p, bool isWishlistPage)
@@ -1428,7 +1480,9 @@ namespace DienMayVietApp
                 var ev = EvaluatePromoForItems(pr, selectedItems);
                 string scopeTag = pType == "PRODUCT"
                     ? (!string.IsNullOrWhiteSpace(pr.target_product_name) ? pr.target_product_name : pr.target_category)
-                    : (pType == "ORDER_TOTAL" ? $"Đơn từ {Vnd(pr.min_order_value)}" : "Áp dụng mọi đơn");
+                    : (pType == "COMBO_QTY"
+                        ? $"Combo >= {Math.Max(2, pr.min_qty)} SP"
+                        : (pType == "ORDER_TOTAL" ? $"Đơn từ {Vnd(pr.min_order_value)}" : "Áp dụng mọi đơn"));
                 string label = $"{pr.promo_code} (-{pr.discount_percent}%) • {scopeTag} ({(ev.ok ? "Đủ ĐK" : "Chưa đủ")})";
                 voucherLabels.Add(label);
                 if (pr.promo_code == _selectedVoucherCode) targetIdx = i + 1;
@@ -1954,9 +2008,12 @@ namespace DienMayVietApp
             {
                 foreach (var d in o.details)
                 {
-                    var g = new Grid { Margin = new Thickness(0, 0, 0, 5) };
-                    g.Children.Add(new TextBlock { Text = $"• {d.product_name} (x{d.quantity})", FontWeight = FontWeights.SemiBold, FontSize = 12.5 });
-                    g.Children.Add(new TextBlock { Text = Vnd(d.line_total), HorizontalAlignment = HorizontalAlignment.Right, FontWeight = FontWeights.Bold, FontSize = 12.5 });
+                    var g = new Grid { Margin = new Thickness(0, 0, 0, 6) };
+                    var leftSp = new StackPanel { Margin = new Thickness(0, 0, 105, 0) };
+                    leftSp.Children.Add(new TextBlock { Text = d.product_name, FontWeight = FontWeights.Bold, FontSize = 12.5, Foreground = DarkTextBrush, TextTrimming = TextTrimming.CharacterEllipsis });
+                    leftSp.Children.Add(new TextBlock { Text = $"SL: {d.quantity} × Đơn giá: {Vnd(d.unit_price)}", FontSize = 11.5, Foreground = MutedTextBrush });
+                    g.Children.Add(leftSp);
+                    g.Children.Add(new TextBlock { Text = Vnd(d.line_total), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.Bold, FontSize = 12.5, Foreground = DarkTextBrush });
                     OrderCornerItemsList.Children.Add(g);
                 }
             }
@@ -1972,12 +2029,105 @@ namespace DienMayVietApp
                 Margin = new Thickness(0, 6, 0, 6)
             });
 
-            var sumG = new Grid();
-            sumG.Children.Add(new TextBlock { Text = $"Tạm tính: {Vnd(o.total_amount)}  |  Giảm: -{Vnd(o.discount_amount)}", FontSize = 12, Foreground = MutedTextBrush });
-            OrderCornerItemsList.Children.Add(sumG);
+            var rowRaw = new Grid { Margin = new Thickness(0, 0, 0, 3) };
+            rowRaw.Children.Add(new TextBlock { Text = "Cộng tổng tiền hàng (∑ SL × Đơn giá):", FontSize = 12, Foreground = DarkTextBrush });
+            rowRaw.Children.Add(new TextBlock { Text = Vnd(o.total_amount), HorizontalAlignment = HorizontalAlignment.Right, FontWeight = FontWeights.Bold, FontSize = 12 });
+            OrderCornerItemsList.Children.Add(rowRaw);
 
-            BtnReorderMyOrder.Visibility = Visibility.Visible;
+            var rowDisc = new Grid { Margin = new Thickness(0, 0, 0, 4) };
+            string pTag = !string.IsNullOrEmpty(o.promo_code) ? $" ({o.promo_code})" : "";
+            rowDisc.Children.Add(new TextBlock { Text = $"Trừ Voucher khuyến mãi{pTag}:", FontSize = 12, Foreground = GreenDarkBrush });
+            rowDisc.Children.Add(new TextBlock { Text = $"-{Vnd(o.discount_amount)}", HorizontalAlignment = HorizontalAlignment.Right, FontWeight = FontWeights.Bold, FontSize = 12, Foreground = GreenDarkBrush });
+            OrderCornerItemsList.Children.Add(rowDisc);
+
+            var rowNet = new Grid();
+            rowNet.Children.Add(new TextBlock { Text = "THỰC THU (Tổng tiền − Voucher):", FontWeight = FontWeights.Bold, FontSize = 13, Foreground = DarkTextBrush });
+            rowNet.Children.Add(new TextBlock { Text = Vnd(o.final_amount), HorizontalAlignment = HorizontalAlignment.Right, FontWeight = FontWeights.Bold, FontSize = 14, Foreground = RedAccentBrush });
+            OrderCornerItemsList.Children.Add(rowNet);
+
+            if (BtnExportOrderPdf != null) BtnExportOrderPdf.Visibility = Visibility.Visible;
+            BtnReorderMyOrder.Visibility = _currentUser != null ? Visibility.Visible : Visibility.Collapsed;
             BtnCancelMyOrder.Visibility = o.status == "Chờ xác nhận" ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void BtnExportOrderPdf_Click(object sender, RoutedEventArgs e)
+        {
+            if (_selectedOrder == null) return;
+            var o = _selectedOrder;
+            try
+            {
+                var rowsSb = new StringBuilder();
+                if (o.details != null && o.details.Count > 0)
+                {
+                    foreach (var d in o.details)
+                    {
+                        rowsSb.Append($"<tr><td><b>{System.Net.WebUtility.HtmlEncode(d.product_name)}</b></td><td align='center'>{d.quantity}</td><td align='right'>{Vnd(d.unit_price)}</td><td align='right'><b>{Vnd(d.line_total)}</b></td></tr>");
+                    }
+                }
+                else
+                {
+                    rowsSb.Append($"<tr><td><b>{System.Net.WebUtility.HtmlEncode(o.items_summary)}</b></td><td align='center'>1</td><td align='right'>{Vnd(o.total_amount)}</td><td align='right'><b>{Vnd(o.total_amount)}</b></td></tr>");
+                }
+
+                string html = $@"<!DOCTYPE html>
+<html lang='vi'>
+<head>
+<meta charset='UTF-8'>
+<title>Hóa Đơn {o.invoice_code} - Điện Máy Việt</title>
+<script src='https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js'></script>
+<style>
+  body {{ font-family: 'Segoe UI', Arial, sans-serif; background:#f2f9f5; padding:24px; color:#0f291e; }}
+  .sheet {{ max-width:760px; margin:0 auto; background:#fff; padding:28px; border-radius:12px; border:1px solid #bbf7d0; }}
+  .toolbar {{ max-width:760px; margin:0 auto 12px; display:flex; gap:10px; justify-content:flex-end; }}
+  .btn {{ padding:8px 16px; border-radius:99px; border:none; font-weight:bold; cursor:pointer; }}
+  @media print {{ .toolbar {{ display:none; }} body {{ background:#fff; padding:0; }} .sheet {{ border:none; }} }}
+</style>
+</head>
+<body>
+<div class='toolbar'>
+  <button class='btn' style='background:#dc2626;color:#fff;' onclick='savePdf()'>Tải File PDF ({o.invoice_code}.pdf)</button>
+  <button class='btn' style='background:#15803d;color:#fff;' onclick='window.print()'>In Hóa Đơn A4</button>
+</div>
+<div class='sheet' id='invoiceSheet'>
+  <div style='text-align:center;border-bottom:2px solid #16a34a;padding-bottom:12px;margin-bottom:16px;'>
+    <h2 style='margin:0;color:#15803d;'>HÓA ĐƠN GIÁ TRỊ GIA TĂNG — ĐIỆN MÁY VIỆT</h2>
+    <div>Mã hóa đơn: <b>{o.invoice_code}</b> | MST: <b>{o.tax_code}</b> | Ngày lập: <b>{o.created_at}</b></div>
+  </div>
+  <table style='width:100%;border-collapse:collapse;margin-bottom:14px;' border='1' bordercolor='#bbf7d0' cellpadding='7'>
+    <thead style='background:#ecfdf5;'><tr><th align='left'>Món hàng</th><th>SL</th><th align='right'>Đơn giá</th><th align='right'>Thành tiền (SL × Đơn giá)</th></tr></thead>
+    <tbody>{rowsSb}</tbody>
+  </table>
+  <div style='background:#f0fdf4;border:1px solid #86efac;border-radius:8px;padding:12px;margin-bottom:14px;'>
+    <div style='display:flex;justify-content:space-between;margin-bottom:4px;'><span>Cộng tổng tiền hàng:</span><b>{Vnd(o.total_amount)}</b></div>
+    <div style='display:flex;justify-content:space-between;margin-bottom:4px;color:#15803d;'><span>Trừ Voucher khuyến mãi {(string.IsNullOrEmpty(o.promo_code) ? "" : "(" + o.promo_code + ")")}:</span><b>-{Vnd(o.discount_amount)}</b></div>
+    <div style='display:flex;justify-content:space-between;border-top:1px solid #bbf7d0;padding-top:6px;font-size:17px;color:#dc2626;'><b>THỰC THU THANH TOÁN:</b><b>{Vnd(o.final_amount)}</b></div>
+  </div>
+  <div style='margin-bottom:5px;'><b>Khách hàng:</b> {System.Net.WebUtility.HtmlEncode(o.customer_name)}</div>
+  <div style='margin-bottom:5px;'><b>Địa chỉ nhận hàng:</b> {System.Net.WebUtility.HtmlEncode(o.shipping_address)}</div>
+  <div><b>Thanh toán:</b> {System.Net.WebUtility.HtmlEncode(o.payment_method)} | <b>Trạng thái:</b> {System.Net.WebUtility.HtmlEncode(o.status)}</div>
+</div>
+<script>
+function savePdf() {{
+  window.scrollTo(0, 0);
+  const el = document.getElementById('invoiceSheet');
+  if (typeof html2pdf !== 'undefined') {{
+    html2pdf().set({{ margin: [8,8,8,8], filename: 'HoaDon_{o.invoice_code}_DienMayViet.pdf', image: {{ type: 'jpeg', quality: 0.98 }}, html2canvas: {{ scale: 2, useCORS: true, backgroundColor: '#ffffff', scrollX: 0, scrollY: 0, windowWidth: 794 }}, jsPDF: {{ unit: 'mm', format: 'a4', orientation: 'portrait' }} }}).from(el).save();
+  }} else {{ window.print(); }}
+}}
+window.onload = () => setTimeout(savePdf, 400);
+</script>
+</body>
+</html>";
+
+                string outPath = Path.Combine(Path.GetTempPath(), $"HoaDon_{o.invoice_code}_DienMayViet.html");
+                File.WriteAllText(outPath, html, Encoding.UTF8);
+                Process.Start(new ProcessStartInfo { FileName = outPath, UseShellExecute = true });
+                ShowToast($"📄 Đã mở trình xuất PDF / In hóa đơn #{o.invoice_code}!");
+            }
+            catch (Exception ex)
+            {
+                ShowToast("Lỗi xuất hóa đơn PDF: " + ex.Message, true);
+            }
         }
 
         private async void BtnReorderMyOrder_Click(object sender, RoutedEventArgs e)

@@ -314,8 +314,8 @@
                     <Border Grid.Column="0" Background="White" BorderBrush="#D1E7DA" BorderThickness="1" CornerRadius="16" Padding="20" VerticalAlignment="Top">
                         <StackPanel>
                             <Grid Margin="0,0,0,12">
-                                <TextBlock x:Name="TxtCartHeader" Text="🛒 Giỏ Hàng Của Bạn (0 sản phẩm)" FontSize="17" FontWeight="Bold" Foreground="#0F291E" VerticalAlignment="Center"/>
-                                <Button Content="← Tiếp tục mua sắm" Style="{StaticResource OutlineButton}" HorizontalAlignment="Right" Click="NavShop_Click"/>
+                                <TextBlock x:Name="TxtCartHeader" Text="🛒 Hóa Đơn Đặt Hàng &amp; Giỏ Hàng (0 sản phẩm)" FontSize="17" FontWeight="Bold" Foreground="#0F291E" VerticalAlignment="Center"/>
+                                <Button Content="← Quay lại danh sách chọn thêm hàng" Style="{StaticResource OutlineButton}" HorizontalAlignment="Right" Click="NavShop_Click"/>
                             </Grid>
                             <Border x:Name="CartSelectBar" Background="#F0FDF4" BorderBrush="#BBF7D0" BorderThickness="1" CornerRadius="10" Padding="14,9" Margin="0,0,0,14">
                                 <Grid>
@@ -488,19 +488,22 @@
                         </UniformGrid>
 
                         <StackPanel Margin="16,8,16,18">
-                            <Grid Margin="0,0,0,10">
+                            <!-- ĐƯA LÊN ĐẦU: MÓN HÀNG (SL × ĐƠN GIÁ = THÀNH TIỀN) -> CỘNG TỔNG TIỀN -> TRỪ VOUCHER -> RA THỰC THU -->
+                            <TextBlock Text="✓ Chi tiết món hàng (SL × Đơn giá = Thành tiền) &amp; Thực thu:" FontWeight="Bold" FontSize="12.5" Foreground="#15803D" Margin="0,0,0,6"/>
+                            <Border Background="#F8FAFC" BorderBrush="#BBF7D0" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,12">
+                                <StackPanel x:Name="OrderCornerItemsList"/>
+                            </Border>
+
+                            <Grid Margin="0,0,0,8">
                                 <TextBlock Text="Trạng thái đơn:" Foreground="#64748B" FontSize="12.5"/>
                                 <TextBlock x:Name="TxtOrderCornerStatus" Text="-" HorizontalAlignment="Right" FontWeight="Bold" Foreground="#15803D" FontSize="13"/>
                             </Grid>
                             <TextBlock x:Name="TxtOrderCornerRecipient" Text="-" FontWeight="Bold" FontSize="13" Foreground="#0F291E" Margin="0,0,0,4"/>
-                            <TextBlock x:Name="TxtOrderCornerAddr" Text="-" Foreground="#475569" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                            <TextBlock x:Name="TxtOrderCornerAddr" Text="-" Foreground="#475569" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,8"/>
                             <TextBlock x:Name="TxtOrderCornerPayment" Text="-" Foreground="#0369A1" FontWeight="SemiBold" FontSize="12.5" Margin="0,0,0,12"/>
 
-                            <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,14">
-                                <StackPanel x:Name="OrderCornerItemsList"/>
-                            </Border>
-
                             <StackPanel>
+                                <Button x:Name="BtnExportOrderPdf" Content="📄 Xuất File PDF / In Hóa Đơn Này" Style="{StaticResource OutlineButton}" Height="38" Margin="0,0,0,8" Visibility="Collapsed" Click="BtnExportOrderPdf_Click"/>
                                 <Button x:Name="BtnReorderMyOrder" Content="🔄 Mua Lại Đơn Hàng Này" Style="{StaticResource PrimaryPillButton}" Height="40" Margin="0,0,0,8" Visibility="Collapsed" Click="BtnReorderMyOrder_Click"/>
                                 <Button x:Name="BtnCancelMyOrder" Content="✕ Hủy Đơn Hàng Này (Hoàn Lại Kho)" Style="{StaticResource AccentButton}" Visibility="Collapsed" Click="BtnCancelMyOrder_Click"/>
                             </StackPanel>
@@ -608,6 +611,17 @@
                     </Grid>
                 </StackPanel>
             </ScrollViewer>
+
+            <!-- THANH NỔI TIỆN DỤNG: QUAY TRỞ VỀ HÓA ĐƠN / GIỎ HÀNG CHỌN HÀNG KHI ĐANG DUYỆT DANH SÁCH -->
+            <Border x:Name="BarQuickReturnInvoice" Visibility="Collapsed" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,16" Background="#064E3B" BorderBrush="#86EFAC" BorderThickness="2" CornerRadius="24" Padding="18,10" Panel.ZIndex="25">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.28" Color="#064E3B"/>
+                </Border.Effect>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock x:Name="TxtQuickReturnInvoiceSummary" Text="🛒 Đang chọn 0 món trong hóa đơn đặt hàng (0 ₫)" Foreground="White" FontWeight="Bold" FontSize="13" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                    <Button Content="Quay về Hóa đơn chọn hàng →" Background="#FACC15" Foreground="#064E3B" FontWeight="Bold" BorderThickness="0" Padding="14,6" Cursor="Hand" Click="NavCart_Click"/>
+                </StackPanel>
+            </Border>
         </Grid>
     </Grid>
 </Window>

@@ -43,17 +43,29 @@ namespace DienMayVietApp
         public string image_url { get; set; } = "";
     }
 
+    public class PromoDetailModel
+    {
+        public int promo_detail_id { get; set; }
+        public string promo_code { get; set; } = "";
+        public int product_id { get; set; }
+        public string product_name { get; set; } = "";
+        public int min_qty { get; set; } = 1;
+        public string note { get; set; } = "";
+    }
+
     public class PromotionModel
     {
         public string promo_code { get; set; } = "";
         public int discount_percent { get; set; }
         public string description { get; set; } = "";
         public double min_order_value { get; set; }
+        public int min_qty { get; set; } = 1;
         public string condition_type { get; set; } = "NONE";
         public string promo_type { get; set; } = "NO_CONDITION";
         public string target_category { get; set; } = "";
         public int target_product_id { get; set; }
         public string target_product_name { get; set; } = "";
+        public List<PromoDetailModel> details { get; set; } = new();
     }
 
     public class AddressModel
@@ -83,6 +95,8 @@ namespace DienMayVietApp
         public int order_id { get; set; }
         public string invoice_code { get; set; } = "";
         public int user_id { get; set; }
+        public int employee_id { get; set; }
+        public string employee_name { get; set; } = "";
         public string customer_name { get; set; } = "";
         public string shipping_address { get; set; } = "";
         public string items_summary { get; set; } = "";

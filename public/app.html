@@ -4,9 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Điện Máy Việt - Mua Sắm Thiết Bị Công Nghệ</title>
-    <!-- Bootstrap 5 & FontAwesome -->
+    <!-- Bootstrap 5, FontAwesome & html2pdf.js -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
     <style>
         :root {
             --app-primary: #16a34a;
@@ -570,6 +571,14 @@
 
             <!-- Lưới Sản Phẩm 2 Cột -->
             <div class="product-grid" id="appProductGrid"></div>
+
+            <!-- Thanh nổi tiện dụng trên Mobile: Quay về Hóa đơn chọn hàng ngay khi đang duyệt danh sách -->
+            <div id="appQuickReturnCartBar" style="display:none; position:sticky; bottom:8px; margin:0 12px 10px; background:linear-gradient(135deg,#064e3b,#15803d); color:#fff; border-radius:999px; padding:8px 14px; box-shadow:0 8px 20px rgba(6,78,59,0.3); z-index:90;" onclick="switchNavTab('cart')">
+                <div class="d-flex justify-content-between align-items-center small">
+                    <span><i class="fa-solid fa-cart-shopping text-warning me-1"></i>Đang chọn <b id="appBarCartCount">0</b> món (<b id="appBarCartSub">0 ₫</b>)</span>
+                    <span class="badge rounded-pill bg-warning text-dark fw-bold">Về Hóa đơn &rarr;</span>
+                </div>
+            </div>
         </div>
 
         <!-- ============================================================= -->
@@ -660,9 +669,9 @@
         <!-- ============================================================= -->
         <div id="tab-screen-cart" class="app-screen-content" style="display:none; padding: 14px;">
             <div class="d-flex justify-content-between align-items-center mb-3">
-                <h6 class="fw-bold mb-0 text-dark">Giỏ Hàng Của Bạn (<span id="cartTotalItemsBadge">0</span>)</h6>
-                <button class="btn btn-outline-primary btn-sm py-0 px-2" onclick="switchNavTab('shop')">
-                    <i class="fa-solid fa-plus me-1"></i>Mua thêm
+                <h6 class="fw-bold mb-0 text-dark">Hóa Đơn &amp; Giỏ Hàng (<span id="cartTotalItemsBadge">0</span>)</h6>
+                <button class="btn btn-outline-success btn-sm py-1 px-2 fw-bold" onclick="switchNavTab('shop')">
+                    <i class="fa-solid fa-arrow-left me-1"></i>Duyệt chọn thêm hàng
                 </button>
             </div>
 
@@ -789,17 +798,12 @@
         <!-- MÀN HÌNH 5: ĐƠN MUA CỦA TÔI (ORDERS SCREEN)                   -->
         <!-- ============================================================= -->
         <div id="tab-screen-orders" class="app-screen-content" style="display:none; padding: 14px;">
-            <h6 class="fw-bold text-dark mb-3">Lịch Sử Đơn Mua</h6>
-            
-            <div id="ordersNotLoggedIn" class="text-center py-4 bg-white rounded-3 border p-3 mb-3" style="display:none;">
-                <i class="fa-solid fa-file-invoice fa-3x text-muted mb-2"></i>
-                <h6 class="fw-bold text-dark">Bạn chưa đăng nhập</h6>
-                <p class="small text-muted mb-3">Vui lòng đăng nhập để theo dõi trạng thái các đơn hàng đã mua.</p>
-                <button class="btn btn-primary btn-sm px-4 fw-semibold" onclick="openAuthModal('login')">
-                    Đăng Nhập Ngay
-                </button>
+            <h6 class="fw-bold text-dark mb-2">Lịch Sử Đơn Mua &amp; Xuất Hóa Đơn PDF</h6>
+            <div class="input-group input-group-sm mb-3">
+                <input type="text" class="form-control" id="mobOrderLookupInput" placeholder="Tra cứu SĐT hoặc mã HĐ (VD: HD-2610)...">
+                <button class="btn btn-success fw-semibold" onclick="lookupMobileGuestOrders()">Tra cứu</button>
             </div>
-
+            <div id="ordersNotLoggedIn" style="display:none;"></div>
             <div id="appOrdersContainer"></div>
         </div>
 
@@ -1254,11 +1258,18 @@
             }
 
             const cartQtySum = (cachedAppCart || []).reduce((s, i) => s + Number(i.quantity || 1), 0);
+            const cartSubSum = (cachedAppCart || []).reduce((s, i) => s + (Number(i.price || 0) * Number(i.quantity || 1)), 0);
             if (cartQtySum > 0) {
                 badge.innerText = cartQtySum;
                 badge.style.display = 'block';
             } else {
                 badge.style.display = 'none';
+            }
+            const quickBar = document.getElementById('appQuickReturnCartBar');
+            if (quickBar) {
+                quickBar.style.display = cartQtySum > 0 ? 'block' : 'none';
+                document.getElementById('appBarCartCount').innerText = cartQtySum;
+                document.getElementById('appBarCartSub').innerText = vnd(cartSubSum);
             }
             const countBadge = document.getElementById('cartTotalItemsBadge');
             if (countBadge) countBadge.innerText = cachedAppCart.length;
@@ -1294,14 +1305,18 @@
         const strip = document.getElementById('homeVoucherStrip');
         if (!strip) return;
         strip.innerHTML = cachedAppPromotions.map(pr => {
+            const pType = (pr.promo_type || (Number(pr.min_order_value) > 0 ? 'ORDER_TOTAL' : 'NO_CONDITION')).toUpperCase();
             const minVal = Number(pr.min_order_value) || 0;
-            const isCond = minVal > 0;
+            const isCond = pType !== 'NO_CONDITION';
+            const tagLabel = pType === 'ORDER_TOTAL'
+                ? ('Đơn >= ' + (minVal / 1000000) + 'tr')
+                : (pType === 'PRODUCT' ? (pr.target_category || 'Theo SP') : (pType === 'COMBO_QTY' ? `Combo >= ${pr.min_qty || 2} SP` : 'Không điều kiện'));
             return `
                 <div class="voucher-ticket ${isCond ? 'cond' : ''}" onclick="selectVoucherFromHome('${pr.promo_code}')">
                     <div class="d-flex justify-content-between align-items-center mb-1">
                         <span class="fw-bold font-monospace ${isCond ? 'text-warning-emphasis' : 'text-primary'}" style="font-size:0.82rem;">${pr.promo_code}</span>
                         <span class="badge ${isCond ? 'bg-warning-subtle text-warning-emphasis border border-warning' : 'bg-success-subtle text-success border border-success'}" style="font-size:0.65rem;">
-                            ${isCond ? 'Đơn >= ' + (minVal / 1000000) + 'tr' : 'Không điều kiện'}
+                            ${tagLabel}
                         </span>
                     </div>
                     <div class="fw-bold text-danger" style="font-size:0.8rem;">Giảm ${pr.discount_percent}%</div>
@@ -1339,10 +1354,10 @@
         }
 
         if (query !== '') {
-            const orClauses = query.split(/\s+(?:or|OR|\|\||\|)\s+/);
+            const orClauses = query.split(/\s*(?:\|\||\|)\s*|\s+(?:or|hoặc|hoac)\s+/i);
             filtered = filtered.filter(p => {
                 return orClauses.some(orClause => {
-                    const andClauses = orClause.split(/\s+(?:and|AND|&&|&)\s+/);
+                    const andClauses = orClause.split(/\s*(?:&&|&)\s*|\s+(?:and|và|va)\s+/i);
                     return andClauses.every(clause => {
                         const match = clause.trim().match(/^(gia|price|ton|stock|sl)\s*(>=|<=|!=|>|<|=)\s*(.+)$/i);
                         if (match) {
@@ -1688,15 +1703,28 @@
         const pct = Number(pr.discount_percent) || 0;
         const pType = (pr.promo_type || (Number(pr.min_order_value) > 0 ? 'ORDER_TOTAL' : 'NO_CONDITION')).toUpperCase();
         const minVal = Number(pr.min_order_value) || 0;
+        const minQty = Math.max(1, Number(pr.min_qty) || 1);
         if (subtotal === 0) return { ok: false, discount: 0, html: `Đã chọn <b>${pr.promo_code}</b> (-${pct}%). Tích sản phẩm để tính giảm giá.` };
+        if (pType === 'COMBO_QTY') {
+            const totalQty = selectedItems.reduce((s, i) => s + Number(i.quantity || 1), 0);
+            if (totalQty < minQty) return { ok: false, discount: 0, html: `<i class="fa-solid fa-triangle-exclamation me-1"></i>Mã <b>${pr.promo_code}</b> yêu cầu mua gộp từ <b>${minQty} SP</b> (hiện có ${totalQty} SP)!` };
+            const disc = Math.round(subtotal * pct / 100);
+            return { ok: true, discount: disc, html: `<i class="fa-solid fa-circle-check me-1"></i>Đủ Combo >= ${minQty} sản phẩm: Giảm <b>${vnd(disc)}</b>` };
+        }
         if (pType === 'PRODUCT') {
             const tPid = Number(pr.target_product_id) || 0;
             const tCat = (pr.target_category || '').toLowerCase();
-            const matched = selectedItems.filter(i => (tPid > 0 ? i.product_id === tPid : (!tCat || (i.category || '').toLowerCase() === tCat)));
-            if (matched.length === 0) return { ok: false, discount: 0, html: `<i class="fa-solid fa-triangle-exclamation me-1"></i>Mã <b>${pr.promo_code}</b> chỉ áp dụng cho <b>${pr.target_product_name || pr.target_category}</b>!` };
+            const detailSet = Array.isArray(pr.details) && pr.details.length > 0 ? new Set(pr.details.map(d => Number(d.product_id))) : null;
+            const matched = selectedItems.filter(i => {
+                if (tPid > 0) return i.product_id === tPid;
+                if (tCat) return (i.category || '').toLowerCase() === tCat;
+                if (detailSet && detailSet.size > 0) return detailSet.has(Number(i.product_id));
+                return true;
+            });
+            if (matched.length === 0) return { ok: false, discount: 0, html: `<i class="fa-solid fa-triangle-exclamation me-1"></i>Mã <b>${pr.promo_code}</b> chỉ áp dụng cho <b>${pr.target_product_name || pr.target_category || 'SP chỉ định'}</b>!` };
             const elig = matched.reduce((s, i) => s + i.price * i.quantity, 0);
             const disc = Math.round(elig * pct / 100);
-            return { ok: true, discount: disc, html: `<i class="fa-solid fa-circle-check me-1"></i>Khuyến mãi theo sản phẩm (${pr.target_product_name || pr.target_category}): Giảm <b>${vnd(disc)}</b>` };
+            return { ok: true, discount: disc, html: `<i class="fa-solid fa-circle-check me-1"></i>Khuyến mãi theo sản phẩm: Giảm <b>${vnd(disc)}</b>` };
         }
         if (pType === 'ORDER_TOTAL' || minVal > 0) {
             if (subtotal < minVal) return { ok: false, discount: 0, html: `<i class="fa-solid fa-triangle-exclamation me-1"></i>Cần chọn thêm <b>${vnd(minVal - subtotal)}</b> (Đơn tối thiểu ${vnd(minVal)})!` };
@@ -1801,8 +1829,8 @@
                     const ev = evalAppPromo(pr, selectedItems);
                     const pType = (pr.promo_type || (Number(pr.min_order_value) > 0 ? 'ORDER_TOTAL' : 'NO_CONDITION')).toUpperCase();
                     const condText = pType === 'PRODUCT'
-                        ? (pr.target_product_name || pr.target_category)
-                        : (pType === 'ORDER_TOTAL' ? `Đơn từ ${vnd(pr.min_order_value)}` : 'Mọi đơn hàng');
+                        ? (pr.target_product_name || pr.target_category || 'Theo SP')
+                        : (pType === 'ORDER_TOTAL' ? `Đơn từ ${vnd(pr.min_order_value)}` : (pType === 'COMBO_QTY' ? `Combo >= ${pr.min_qty || 2} SP` : 'Mọi đơn hàng'));
                     return `
                         <option value="${pr.promo_code}" ${selectedVoucherCode === pr.promo_code ? 'selected' : ''}>
                             ${pr.promo_code} (-${pr.discount_percent}%) - ${condText} (${ev.ok ? 'Đủ ĐK' : 'Chưa đủ'})
@@ -2072,21 +2100,100 @@
         loadAppData();
     }
 
-    function renderOrdersScreen() {
+    let lastMobileRenderedOrders = [];
+
+    async function lookupMobileGuestOrders() {
+        const kw = (document.getElementById('mobOrderLookupInput')?.value || '').trim();
+        await renderOrdersScreen(kw);
+    }
+
+    async function exportMobileOrderPDF(orderId) {
+        const o = lastMobileRenderedOrders.find(x => x.order_id === orderId);
+        if (!o) return;
+        const rows = (o.details && o.details.length > 0)
+            ? o.details.map(d => `<tr><td><b>${d.product_name}</b></td><td align="center">${d.quantity}</td><td align="right">${vnd(d.unit_price)}</td><td align="right"><b>${vnd(d.line_total)}</b></td></tr>`).join('')
+            : `<tr><td><b>${o.items_summary}</b></td><td align="center">1</td><td align="right">${vnd(o.total_amount)}</td><td align="right"><b>${vnd(o.total_amount)}</b></td></tr>`;
+        const html = `
+            <div style="font-family:'Segoe UI',Arial,sans-serif; padding:20px; color:#0f291e; font-size:12px;">
+                <h3 style="margin:0 0 6px; color:#15803d; text-align:center;">HÓA ĐƠN MUA HÀNG — ĐIỆN MÁY VIỆT</h3>
+                <div style="text-align:center; margin-bottom:12px;">Mã HĐ: <b>${o.invoice_code}</b> | Ngày: <b>${o.created_at}</b></div>
+                <table style="width:100%; border-collapse:collapse; margin-bottom:10px;" border="1" bordercolor="#bbf7d0" cellpadding="5">
+                    <thead style="background:#ecfdf5;"><tr><th align="left">Sản phẩm</th><th>SL</th><th align="right">Đơn giá</th><th align="right">Thành tiền</th></tr></thead>
+                    <tbody>${rows}</tbody>
+                </table>
+                <div style="background:#f0fdf4; border:1px solid #86efac; padding:10px; border-radius:8px; margin-bottom:10px;">
+                    <div>Tổng tiền hàng: <b>${vnd(o.total_amount)}</b></div>
+                    <div style="color:#15803d;">Trừ Voucher: <b>-${vnd(o.discount_amount)}</b></div>
+                    <div style="color:#dc2626; font-size:15px;"><b>THỰC THU: ${vnd(o.final_amount)}</b></div>
+                </div>
+                <div>Khách nhận: <b>${o.customer_name}</b> — ${o.shipping_address}</div>
+            </div>
+        `;
+        if (typeof html2pdf === 'undefined') {
+            const w = window.open('', '_blank');
+            w.document.write(html + '<script>window.print();<\/script>');
+            w.document.close();
+            return;
+        }
+        const prevScrollY = window.scrollY;
+        const backdrop = document.createElement('div');
+        backdrop.style.cssText = 'position:fixed;inset:0;z-index:99998;background:rgba(15,41,30,0.55);';
+        const sheet = document.createElement('div');
+        sheet.style.cssText = 'position:fixed;top:0;left:0;z-index:99999;width:720px;margin:0;padding:0;background:#ffffff;color:#0f291e;box-sizing:border-box;';
+        sheet.innerHTML = html;
+        document.body.appendChild(backdrop);
+        document.body.appendChild(sheet);
+        window.scrollTo(0, 0);
+        await new Promise(r => requestAnimationFrame(() => setTimeout(r, 140)));
+        try {
+            await html2pdf().set({
+                margin: [8, 8, 8, 8],
+                filename: `HoaDon_${o.invoice_code}_DienMayViet.pdf`,
+                image: { type: 'jpeg', quality: 0.98 },
+                html2canvas: { scale: 2, useCORS: true, logging: false, backgroundColor: '#ffffff', x: 0, y: 0, scrollX: 0, scrollY: 0, width: 720, windowWidth: 720 },
+                jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+            }).from(sheet).save();
+            showOrderNotificationBanner('📄 Xuất PDF thành công!', `Đã tải xuống HoaDon_${o.invoice_code}_DienMayViet.pdf.`);
+        } finally {
+            sheet.remove();
+            backdrop.remove();
+            window.scrollTo(0, prevScrollY);
+        }
+    }
+
+    async function renderOrdersScreen(lookupKw = '') {
         const container = document.getElementById('appOrdersContainer');
         if (!container) return;
 
-        if (!currentAppUser) {
-            container.innerHTML = '';
-            return;
+        let orders = [];
+        if (currentAppUser && !lookupKw) {
+            orders = cachedAppOrders || [];
+        } else {
+            const codes = [...mobGuestOrderCodes];
+            let phone = '';
+            if (lookupKw) {
+                if (lookupKw.toUpperCase().startsWith('HD-')) codes.push(lookupKw.toUpperCase());
+                else phone = lookupKw;
+            }
+            if (codes.length > 0 || phone) {
+                try {
+                    const res = await fetch('/api/app/guest-orders', {
+                        method: 'POST', headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ invoice_codes: codes, phone })
+                    });
+                    const d = await res.json();
+                    orders = d.data || [];
+                } catch {}
+            }
         }
+        lastMobileRenderedOrders = orders;
 
-        if (!cachedAppOrders || cachedAppOrders.length === 0) {
+        if (!orders || orders.length === 0) {
             container.innerHTML = `
                 <div class="text-center py-5 bg-white rounded-3 border p-3">
                     <i class="fa-solid fa-receipt fa-3x text-muted mb-2"></i>
                     <h6 class="fw-bold text-dark">Chưa có đơn hàng nào</h6>
-                    <small class="text-muted d-block mb-3">Các đơn hàng bạn đã mua sẽ hiển thị tại đây.</small>
+                    <small class="text-muted d-block mb-3">Đặt hàng ngay không cần đăng nhập hoặc nhập SĐT/Mã HĐ để tra cứu.</small>
                     <button class="btn btn-outline-primary btn-sm px-3 fw-semibold" onclick="switchNavTab('shop')">
                         Khám Phá Sản Phẩm
                     </button>
@@ -2094,7 +2201,7 @@
             return;
         }
 
-        container.innerHTML = cachedAppOrders.map(o => {
+        container.innerHTML = orders.map(o => {
             const st = o.status || 'Chờ xác nhận';
             const canCancel = st === 'Chờ xác nhận';
             return `
@@ -2109,16 +2216,17 @@
                     <div class="fw-semibold small text-dark mt-1" style="font-size:0.8rem;">${o.items_summary}</div>
                     <small class="text-muted d-block mt-1" style="font-size:0.72rem;"><i class="fa-solid fa-location-dot text-danger me-1"></i>${o.shipping_address}</small>
                     <div class="d-flex justify-content-between align-items-center pt-2 mt-2 border-top" style="font-size:0.75rem;">
-                        <span class="text-muted">${o.payment_method}</span>
+                        <span class="text-muted">Tổng: ${vnd(o.total_amount)} | KM: -${vnd(o.discount_amount)}</span>
                         <span class="fw-bold text-danger fs-6">${vnd(o.final_amount)}</span>
                     </div>
-                    <div class="mt-2 d-flex justify-content-end gap-2">
-                        <button class="btn btn-outline-success btn-sm py-0 px-2" style="font-size:0.72rem;" onclick="reorderMyOrder(${o.order_id})">
-                            <i class="fa-solid fa-rotate-right me-1"></i>Mua lại
+                    <div class="mt-2 d-flex justify-content-end flex-wrap gap-1">
+                        <button class="btn btn-outline-danger btn-sm py-0 px-2" style="font-size:0.72rem;" onclick="exportMobileOrderPDF(${o.order_id})">
+                            <i class="fa-solid fa-file-pdf me-1"></i>PDF / In
                         </button>
+                        ${currentAppUser ? `<button class="btn btn-outline-success btn-sm py-0 px-2" style="font-size:0.72rem;" onclick="reorderMyOrder(${o.order_id})"><i class="fa-solid fa-rotate-right me-1"></i>Mua lại</button>` : ''}
                         ${canCancel ? `
-                            <button class="btn btn-outline-danger btn-sm py-0 px-2" style="font-size:0.72rem;" onclick="cancelMyOrder(${o.order_id})">
-                                <i class="fa-solid fa-ban me-1"></i>Hủy đơn hàng
+                            <button class="btn btn-danger btn-sm py-0 px-2" style="font-size:0.72rem;" onclick="cancelMyOrder(${o.order_id}, '${o.invoice_code}')">
+                                <i class="fa-solid fa-ban me-1"></i>Hủy đơn
                             </button>
                         ` : ''}
                     </div>
@@ -2152,12 +2260,12 @@
         }
     }
 
-    async function cancelMyOrder(orderId) {
+    async function cancelMyOrder(orderId, invoiceCode = '') {
         if (!confirm("Bạn muốn hủy đơn hàng đang chờ xác nhận này?")) return;
         const res = await fetch('/api/app/orders/' + orderId + '/cancel', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ user_id: currentAppUser.user_id })
+            body: JSON.stringify({ user_id: currentAppUser ? currentAppUser.user_id : 0, invoice_code: invoiceCode })
         });
         const d = await res.json();
         showOrderNotificationBanner(d.success ? "Đã hủy đơn hàng" : "Lỗi", d.message, !d.success);

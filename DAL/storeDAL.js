@@ -57,7 +57,7 @@ class StoreDAL {
 
     /** [QUERY-01] SELECT users: Xác thực đăng nhập tài khoản */
     getUserByCredentials(username, password) {
-        const sql = "SELECT user_id, username, full_name, COALESCE(email, '') as email, phone, role FROM users WHERE username = ? AND password = ?";
+        const sql = "SELECT user_id, username, full_name, COALESCE(email, '') as email, phone, COALESCE(address, '') as address, role FROM users WHERE username = ? AND password = ?";
         return this.getOne(sql, [username, password]);
     }
 
@@ -72,17 +72,17 @@ class StoreDAL {
         return this.getOne("SELECT * FROM users WHERE user_id = ?", [userId]);
     }
 
-    /** [QUERY-03] SELECT users: Lấy toàn bộ danh sách tài khoản */
+    /** [QUERY-03] SELECT users: Lấy toàn bộ danh sách tài khoản kèm địa chỉ */
     getUsers() {
-        const sql = "SELECT user_id, username, full_name, COALESCE(email, '') as email, phone, role, created_at FROM users ORDER BY user_id DESC";
+        const sql = "SELECT user_id, username, full_name, COALESCE(email, '') as email, phone, COALESCE(address, '') as address, role, created_at FROM users ORDER BY user_id DESC";
         return this.getAll(sql);
     }
 
     /** [QUERY-04] INSERT users: Thêm tài khoản mới vào hệ thống */
-    insertUser(username, password, fullName, email, phone, role) {
+    insertUser(username, password, fullName, email, phone, role, address = '') {
         const nowStr = this.getLocalTimeStr();
-        const sql = "INSERT INTO users (username, password, full_name, email, phone, role, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)";
-        return this.runQuery(sql, [username, password, fullName, email || '', phone, role, nowStr]);
+        const sql = "INSERT INTO users (username, password, full_name, email, phone, address, role, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+        return this.runQuery(sql, [username, password, fullName, email || '', phone, address || '', role, nowStr]);
     }
 
     /** [QUERY-04B] UPDATE users: Cập nhật thông tin hồ sơ */
@@ -153,38 +153,91 @@ class StoreDAL {
     }
 
     /** [QUERY-09B] UPDATE products: Hoàn lại tồn kho khi hủy đơn hàng */
+    restoreProductStockById(productId, quantity) {
+        return this.runQuery("UPDATE products SET stock_quantity = stock_quantity + ? WHERE product_id = ?", [quantity, productId]);
+    }
+
     restoreProductStockByName(productName, quantity) {
         const sql = "UPDATE products SET stock_quantity = stock_quantity + ? WHERE product_name = ?";
         return this.runQuery(sql, [quantity, productName]);
     }
 
+    /** [QUERY-09C] Kiểm tra ràng buộc khóa ngoại trước khi xóa danh mục (Không làm lủng dữ liệu lịch sử) */
+    async countProductUsage(productId) {
+        const r1 = await this.getOne("SELECT COUNT(*) as cnt FROM order_details WHERE product_id = ?", [productId]);
+        const r2 = await this.getOne("SELECT COUNT(*) as cnt FROM import_details WHERE product_id = ?", [productId]);
+        return (r1?.cnt || 0) + (r2?.cnt || 0);
+    }
+
+    async countSupplierProducts(supplierId) {
+        const sup = await this.getOne("SELECT supplier_name FROM suppliers WHERE supplier_id = ?", [supplierId]);
+        if (!sup) return 0;
+        const r = await this.getOne("SELECT COUNT(*) as cnt FROM products WHERE supplier_id = ? OR supplier_name = ?", [supplierId, sup.supplier_name]);
+        return r?.cnt || 0;
+    }
+
+    async countUserOrders(userId) {
+        const r = await this.getOne("SELECT COUNT(*) as cnt FROM orders WHERE user_id = ?", [userId]);
+        return r?.cnt || 0;
+    }
+
+    async countEmployeeUsage(employeeId) {
+        const r1 = await this.getOne("SELECT COUNT(*) as cnt FROM orders WHERE employee_id = ?", [employeeId]);
+        const r2 = await this.getOne("SELECT COUNT(*) as cnt FROM import_receipts WHERE employee_id = ?", [employeeId]);
+        return (r1?.cnt || 0) + (r2?.cnt || 0);
+    }
+
     // ==================================================================================
-    // 3. QUẢN LÝ PHIẾU NHẬP HÀNG (IMPORT_RECEIPTS)
+    // 3. QUẢN LÝ PHIẾU NHẬP HÀNG & CHI TIẾT PHIẾU NHẬP (IMPORT_RECEIPTS & IMPORT_DETAILS)
     // ==================================================================================
 
-    /** [QUERY-10] SELECT import_receipts */
+    /** [QUERY-10] SELECT import_receipts kèm tên nhân viên kho */
     getImports() {
-        const sql = "SELECT * FROM import_receipts ORDER BY receipt_id DESC";
+        const sql = `
+            SELECT ir.*, COALESCE(e.full_name, 'Phạm Thu Trang') as employee_name
+            FROM import_receipts ir
+            LEFT JOIN employees e ON ir.employee_id = e.employee_id
+            ORDER BY ir.receipt_id DESC`;
         return this.getAll(sql);
     }
 
-    /** [QUERY-11] INSERT import_receipts */
-    insertImportReceipt(supplierName, productName, quantity, importPrice, totalCost) {
+    /** [QUERY-10B] SELECT import_details (SubForm của import_receipts) */
+    getAllImportDetails() {
+        return this.getAll("SELECT * FROM import_details ORDER BY import_detail_id DESC");
+    }
+
+    /** [QUERY-11] INSERT import_receipts & import_details */
+    async insertImportReceipt(supplierName, productName, quantity, importPrice, totalCost, productId = 0, employeeId = 2) {
         const nowStr = this.getLocalTimeStr();
-        const sql = "INSERT INTO import_receipts (supplier_name, product_name, quantity, import_price, total_cost, import_date) VALUES (?, ?, ?, ?, ?, ?)";
-        return this.runQuery(sql, [supplierName, productName, quantity, importPrice, totalCost, nowStr]);
+        const sup = await this.getOne("SELECT supplier_id FROM suppliers WHERE supplier_name = ?", [supplierName]);
+        const supId = sup ? sup.supplier_id : 1;
+        const sql = "INSERT INTO import_receipts (supplier_id, employee_id, product_id, supplier_name, product_name, quantity, import_price, total_cost, import_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        const res = await this.runQuery(sql, [supId, employeeId || 2, productId || 0, supplierName, productName, quantity, importPrice, totalCost, nowStr]);
+        if (res && res.lastID) {
+            await this.runQuery(
+                "INSERT INTO import_details (receipt_id, product_id, product_name, quantity, import_price, line_total) VALUES (?, ?, ?, ?, ?, ?)",
+                [res.lastID, productId || 0, productName, quantity, importPrice, totalCost]
+            );
+        }
+        return res;
     }
 
     // ==================================================================================
     // 4. QUẢN LÝ ĐƠN HÀNG, CHI TIẾT ĐƠN & HÓA ĐƠN VAT (ORDERS, ORDER_DETAILS, INVOICES)
     // ==================================================================================
 
-    /** [QUERY-12] SELECT orders: Ưu tiên hóa đơn mới nhất lên đầu */
+    /** [QUERY-12] SELECT orders: Ưu tiên hóa đơn mới nhất lên đầu + JOIN nhân viên & khách hàng */
     getOrders() {
         const sql = `
-            SELECT o.*, COALESCE(i.tax_code, '0316889922') as tax_code, COALESCE(i.payment_status, 'Chờ xử lý') as invoice_payment_status
+            SELECT o.*,
+                   COALESCE(i.tax_code, '0316889922') as tax_code,
+                   COALESCE(i.payment_status, 'Chờ xử lý') as invoice_payment_status,
+                   COALESCE(e.full_name, 'Trần Ngọc Anh') as employee_name,
+                   COALESCE(u.phone, '') as user_phone
             FROM orders o
             LEFT JOIN invoices i ON o.order_id = i.order_id
+            LEFT JOIN employees e ON o.employee_id = e.employee_id
+            LEFT JOIN users u ON o.user_id = u.user_id
             ORDER BY o.order_id DESC`;
         return this.getAll(sql);
     }
@@ -204,12 +257,12 @@ class StoreDAL {
         return this.getAll("SELECT * FROM invoices ORDER BY invoice_id DESC");
     }
 
-    /** [QUERY-13] INSERT orders: Lưu đơn hàng mới */
-    insertOrder(invoiceCode, userId, customerName, shippingAddress, itemsSummary, totalAmount, discountAmount, finalAmount, paymentMethod, status = 'Chờ xác nhận', promoCode = '') {
+    /** [QUERY-13] INSERT orders: Lưu đơn hàng mới (có khóa ngoại user_id & employee_id) */
+    insertOrder(invoiceCode, userId, customerName, shippingAddress, itemsSummary, totalAmount, discountAmount, finalAmount, paymentMethod, status = 'Chờ xác nhận', promoCode = '', employeeId = 3) {
         const nowStr = this.getLocalTimeStr();
-        const sql = `INSERT INTO orders (invoice_code, user_id, customer_name, shipping_address, items_summary, total_amount, discount_amount, final_amount, payment_method, status, promo_code, created_at)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
-        return this.runQuery(sql, [invoiceCode, userId, customerName, shippingAddress, itemsSummary, totalAmount, discountAmount, finalAmount, paymentMethod, status, promoCode || '', nowStr]);
+        const sql = `INSERT INTO orders (invoice_code, user_id, employee_id, customer_name, shipping_address, items_summary, total_amount, discount_amount, final_amount, payment_method, status, promo_code, created_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+        return this.runQuery(sql, [invoiceCode, userId, employeeId || 3, customerName, shippingAddress, itemsSummary, totalAmount, discountAmount, finalAmount, paymentMethod, status, promoCode || '', nowStr]);
     }
 
     /** [QUERY-12F] SELECT orders cho khách vãng lai (theo danh sách mã HĐ hoặc số điện thoại) */
@@ -244,18 +297,21 @@ class StoreDAL {
         );
     }
 
-    insertInvoice(orderId, invoiceCode, paymentStatus = 'Chờ xử lý') {
+    insertInvoice(orderId, invoiceCode, paymentStatus = 'Chờ xử lý', userId = 0, employeeId = 3) {
         const nowStr = this.getLocalTimeStr();
         return this.runQuery(
-            "INSERT INTO invoices (order_id, invoice_code, tax_code, issued_date, issued_by, payment_status) VALUES (?, ?, '0316889922', ?, 'Hệ thống Điện Máy Việt', ?)",
-            [orderId, invoiceCode, nowStr, paymentStatus]
+            "INSERT INTO invoices (order_id, user_id, employee_id, invoice_code, tax_code, issued_date, issued_by, payment_status) VALUES (?, ?, ?, ?, '0316889922', ?, 'Hệ thống Điện Máy Việt', ?)",
+            [orderId, userId || 0, employeeId || 3, invoiceCode, nowStr, paymentStatus]
         );
     }
 
-    /** [QUERY-13B] UPDATE orders & invoices status */
-    updateOrderStatus(orderId, status) {
+    /** [QUERY-13B] UPDATE orders & invoices status (cập nhật cả nhân viên xác nhận) */
+    updateOrderStatus(orderId, status, employeeId = null) {
         const invStatus = status === 'Hoàn thành' ? 'Đã quyết toán' : (status === 'Đã hủy' ? 'Đã hủy' : 'Đã xác nhận');
         this.runQuery("UPDATE invoices SET payment_status = ? WHERE order_id = ?", [invStatus, orderId]);
+        if (employeeId) {
+            return this.runQuery("UPDATE orders SET status = ?, employee_id = ? WHERE order_id = ?", [status, employeeId, orderId]);
+        }
         return this.runQuery("UPDATE orders SET status = ? WHERE order_id = ?", [status, orderId]);
     }
 
@@ -391,6 +447,7 @@ class StoreDAL {
         const sql = `
             SELECT promo_code, discount_percent, description,
                    COALESCE(min_order_value, 0) as min_order_value,
+                   COALESCE(min_qty, 1) as min_qty,
                    COALESCE(condition_type, 'NONE') as condition_type,
                    COALESCE(NULLIF(promo_type, ''), CASE WHEN COALESCE(min_order_value, 0) > 0 THEN 'ORDER_TOTAL' ELSE 'NO_CONDITION' END) as promo_type,
                    COALESCE(target_category, '') as target_category,
@@ -401,11 +458,32 @@ class StoreDAL {
         return this.getAll(sql);
     }
 
+    /** [QUERY-25B] SELECT promotion_details (SubForm chi tiết khuyến mãi) */
+    getAllPromotionDetails() {
+        return this.getAll("SELECT * FROM promotion_details ORDER BY promo_detail_id DESC");
+    }
+
+    getPromotionDetailsByCode(promoCode) {
+        return this.getAll("SELECT * FROM promotion_details WHERE promo_code = ? ORDER BY promo_detail_id DESC", [promoCode]);
+    }
+
+    insertPromotionDetail(promoCode, productId, productName, minQty = 1, discountPercent = 10, note = '') {
+        return this.runQuery(
+            "INSERT INTO promotion_details (promo_code, product_id, product_name, min_qty, discount_percent, note) VALUES (?, ?, ?, ?, ?, ?)",
+            [promoCode, productId, productName, minQty, discountPercent, note]
+        );
+    }
+
+    deletePromotionDetail(detailId) {
+        return this.runQuery("DELETE FROM promotion_details WHERE promo_detail_id = ?", [detailId]);
+    }
+
     /** [QUERY-26] SELECT promotions by code */
     getPromoByCode(code) {
         const sql = `
             SELECT promo_code, discount_percent, description,
                    COALESCE(min_order_value, 0) as min_order_value,
+                   COALESCE(min_qty, 1) as min_qty,
                    COALESCE(condition_type, 'NONE') as condition_type,
                    COALESCE(NULLIF(promo_type, ''), CASE WHEN COALESCE(min_order_value, 0) > 0 THEN 'ORDER_TOTAL' ELSE 'NO_CONDITION' END) as promo_type,
                    COALESCE(target_category, '') as target_category,
@@ -417,12 +495,12 @@ class StoreDAL {
     }
 
     /** [QUERY-27] INSERT / UPDATE promotions */
-    insertPromotion(promoCode, discountPercent, description, minOrderValue = 0, conditionType = 'NONE', promoType = 'NO_CONDITION', targetCategory = '', targetProductId = 0, targetProductName = '') {
+    insertPromotion(promoCode, discountPercent, description, minOrderValue = 0, conditionType = 'NONE', promoType = 'NO_CONDITION', targetCategory = '', targetProductId = 0, targetProductName = '', minQty = 1) {
         const sql = `
             INSERT OR REPLACE INTO promotions
-            (promo_code, discount_percent, description, min_order_value, condition_type, promo_type, target_category, target_product_id, target_product_name)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`;
-        return this.runQuery(sql, [promoCode, discountPercent, description, minOrderValue, conditionType, promoType, targetCategory, targetProductId, targetProductName]);
+            (promo_code, discount_percent, description, min_order_value, min_qty, condition_type, promo_type, target_category, target_product_id, target_product_name)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+        return this.runQuery(sql, [promoCode, discountPercent, description, minOrderValue, minQty || 1, conditionType, promoType, targetCategory, targetProductId, targetProductName]);
     }
 
     /** [QUERY-27B] DELETE promotions */

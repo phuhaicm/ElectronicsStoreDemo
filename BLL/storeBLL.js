@@ -77,6 +77,10 @@ class StoreBLL {
         if (!username || !password || !full_name || !phone) {
             throw new Error("Vui lòng điền đầy đủ họ tên, số điện thoại, tên đăng nhập và mật khẩu.");
         }
+        const cleanPhone = String(phone).replace(/[\s.-]/g, '');
+        if (!/^0\d{9,10}$/.test(cleanPhone)) {
+            throw new Error("Số điện thoại không hợp lệ (phải bắt đầu bằng số 0 và gồm 10–11 chữ số).");
+        }
         if (String(password).trim().length < 4) {
             throw new Error("Mật khẩu phải có ít nhất 4 ký tự.");
         }
@@ -89,17 +93,19 @@ class StoreBLL {
             throw new Error(`Tên đăng nhập "${username}" đã được sử dụng, vui lòng chọn tên khác.`);
         }
 
+        const addrText = (data.default_address || data.address || '').trim();
         const res = await dal.insertUser(
             username.trim(),
             password.trim(),
             full_name.trim(),
             (email || '').trim(),
-            phone.trim(),
-            targetRole
+            cleanPhone,
+            targetRole,
+            addrText
         );
 
-        if (targetRole === 'Customer' && data.default_address && data.default_address.trim() !== '') {
-            await dal.insertAddress(res.lastID, full_name.trim(), phone.trim(), data.default_address.trim(), 'Địa chỉ mặc định');
+        if (targetRole === 'Customer' && addrText !== '') {
+            await dal.insertAddress(res.lastID, full_name.trim(), cleanPhone, addrText, 'Địa chỉ mặc định');
         }
 
         if (targetRole === 'Customer') {
@@ -127,7 +133,7 @@ class StoreBLL {
     // ==================================================================================
 
     async getAdminFullData() {
-        const [products, users, employees, suppliers, promotions, orders, imports, addresses, notifications, reviews, orderDetails, invoices, roles] = await Promise.all([
+        const [products, users, employees, suppliers, promotions, orders, imports, addresses, notifications, reviews, orderDetails, invoices, roles, importDetails, promotionDetails] = await Promise.all([
             dal.getProducts(),              // [QUERY-05]
             dal.getUsers(),                 // [QUERY-03]
             dal.getEmployees(),             // [QUERY-28]
@@ -140,7 +146,9 @@ class StoreBLL {
             dal.getAllReviews(),            // [QUERY-33]
             dal.getAllOrderDetails(),       // [QUERY-12C]
             dal.getInvoices(),              // [QUERY-12D]
-            dal.getRoles()                  // [QUERY-00]
+            dal.getRoles(),                 // [QUERY-00]
+            dal.getAllImportDetails(),      // [QUERY-10B]
+            dal.getAllPromotionDetails()    // [QUERY-25B]
         ]);
 
         for (const p of products) {
@@ -148,7 +156,7 @@ class StoreBLL {
             if (!p.description) p.description = `${p.product_name} chính hãng phân phối bởi ${p.supplier_name}. Bảo hành chính hãng ${p.warranty_months || 12} tháng.`;
         }
 
-        // Gắn chi tiết dòng sản phẩm từ bảng order_details vào từng đơn hàng
+        // Gắn SubForm details cho 3 cặp bảng Master-Detail: orders, import_receipts, promotions
         const detailsByOrderId = {};
         for (const dItem of orderDetails) {
             if (!detailsByOrderId[dItem.order_id]) detailsByOrderId[dItem.order_id] = [];
@@ -158,8 +166,39 @@ class StoreBLL {
             o.details = detailsByOrderId[o.order_id] || [];
         }
 
-        // TÁI SỬ DỤNG MẢNG ORDERS ĐỂ TÍNH TOÁN THỐNG KÊ
+        const detailsByReceiptId = {};
+        for (const idItem of importDetails) {
+            if (!detailsByReceiptId[idItem.receipt_id]) detailsByReceiptId[idItem.receipt_id] = [];
+            detailsByReceiptId[idItem.receipt_id].push(idItem);
+        }
+        for (const imp of imports) {
+            imp.details = detailsByReceiptId[imp.receipt_id] || [];
+        }
+
+        const detailsByPromoCode = {};
+        for (const pd of promotionDetails) {
+            if (!detailsByPromoCode[pd.promo_code]) detailsByPromoCode[pd.promo_code] = [];
+            detailsByPromoCode[pd.promo_code].push(pd);
+        }
+        for (const pr of promotions) {
+            pr.details = detailsByPromoCode[pr.promo_code] || [];
+        }
+
+        // TÁI SỬ DỤNG MẢNG RAM ĐỂ GẮN ĐỊA CHỈ & TỔNG CHI TIÊU CHO KHÁCH HÀNG + THỐNG KÊ NHÂN VIÊN & 3 NĂM GẦN NHẤT
         const validOrders = orders.filter(o => o.status !== 'Đã hủy');
+        const addrByUser = {};
+        for (const a of addresses) {
+            if (!addrByUser[a.user_id]) addrByUser[a.user_id] = [];
+            addrByUser[a.user_id].push(a.shipping_address);
+        }
+        for (const u of users) {
+            const uOrders = validOrders.filter(o => Number(o.user_id) === Number(u.user_id));
+            u.order_count = uOrders.length;
+            u.total_spent = uOrders.reduce((s, o) => s + (Number(o.final_amount) || 0), 0);
+            const allAddrs = [u.address, ...(addrByUser[u.user_id] || [])].filter(Boolean);
+            u.primary_address = allAddrs[0] || '';
+            u.all_addresses_text = allAddrs.join(' | ');
+        }
         const pendingOrdersCount = orders.filter(o => o.status === 'Chờ xác nhận').length;
 
         const totalRevenue = validOrders.reduce((sum, o) => sum + (Number(o.final_amount) || 0), 0);
@@ -267,6 +306,54 @@ class StoreBLL {
         const lowStockProducts = products.filter(p => Number(p.stock_quantity) <= 5);
         const unpricedProducts = products.filter(p => Number(p.price) === 0);
 
+        // Thống kê 3 năm gần nhất (Tổng Thu - Tổng Chi - Thu trừ Chi) trên RAM
+        const threeYears = [currentYear - 2, currentYear - 1, currentYear];
+        const threeYearStats = threeYears.map(yr => {
+            const yrIncome = validOrders
+                .filter(o => (o.created_at || '').startsWith(String(yr)))
+                .reduce((s, o) => s + (Number(o.final_amount) || 0), 0);
+            const yrExpense = imports
+                .filter(i => (i.import_date || '').startsWith(String(yr)))
+                .reduce((s, i) => s + (Number(i.total_cost) || 0), 0);
+            return {
+                year: yr,
+                totalIncome: yrIncome,
+                totalExpense: yrExpense,
+                netProfit: yrIncome - yrExpense
+            };
+        });
+
+        // Thống kê Tổng tiền theo Khách hàng & Nhân viên trên RAM
+        const customerRevenueStats = users
+            .filter(u => u.role === 'Customer')
+            .map(u => {
+                const uOrders = validOrders.filter(o => Number(o.user_id) === Number(u.user_id));
+                return {
+                    user_id: u.user_id,
+                    full_name: u.full_name,
+                    phone: u.phone,
+                    address: u.primary_address || u.address || '',
+                    order_count: uOrders.length,
+                    total_spent: uOrders.reduce((s, o) => s + (Number(o.final_amount) || 0), 0)
+                };
+            })
+            .sort((a, b) => b.total_spent - a.total_spent);
+
+        const employeeRevenueStats = employees.map(emp => {
+            const empOrders = validOrders.filter(o => Number(o.employee_id) === Number(emp.employee_id));
+            const empImports = imports.filter(i => Number(i.employee_id) === Number(emp.employee_id));
+            return {
+                employee_id: emp.employee_id,
+                full_name: emp.full_name,
+                position: emp.position,
+                department: emp.department || 'Kinh doanh',
+                order_count: empOrders.length,
+                total_revenue: empOrders.reduce((s, o) => s + (Number(o.final_amount) || 0), 0),
+                import_count: empImports.length,
+                total_import_cost: empImports.reduce((s, i) => s + (Number(i.total_cost) || 0), 0)
+            };
+        }).sort((a, b) => (b.total_revenue - a.total_revenue) || (b.total_import_cost - a.total_import_cost));
+
         return {
             currentYear,
             totalRevenue,
@@ -278,6 +365,9 @@ class StoreBLL {
             pendingOrdersCount,
             quarterlyProductStats,
             quarterTotals,
+            threeYearStats,
+            customerRevenueStats,
+            employeeRevenueStats,
             categoryStats,
             paymentStats,
             lowStockProducts,
@@ -287,11 +377,13 @@ class StoreBLL {
             employees,
             suppliers,
             promotions,
+            promotionDetails,
             orders,
             orderDetails,
             invoices,
             roles,
             imports,
+            importDetails,
             addresses,
             notifications,
             reviews
@@ -300,17 +392,27 @@ class StoreBLL {
 
     async getCustomerAppData(userId) {
         const uid = Number(userId || 0);
-        const [products, cart, addresses, promotions, allOrders, notifications, reviews, wishlist, allDetails] = await Promise.all([
+        const [products, cart, addresses, promotions, promotionDetails, allOrders, notifications, reviews, wishlist, allDetails] = await Promise.all([
             dal.getProducts(),
             uid ? dal.getCartByUser(uid) : Promise.resolve([]),
             uid ? dal.getAddressesByUser(uid) : Promise.resolve([]),
             dal.getPromotions(),
+            dal.getAllPromotionDetails(),
             dal.getOrders(),
             dal.getNotifications('Customer', uid),
             dal.getAllReviews(),
             uid ? dal.getWishlistByUser(uid) : Promise.resolve([]),
             dal.getAllOrderDetails()
         ]);
+
+        const promoDetailsMap = {};
+        for (const pd of promotionDetails) {
+            if (!promoDetailsMap[pd.promo_code]) promoDetailsMap[pd.promo_code] = [];
+            promoDetailsMap[pd.promo_code].push(pd);
+        }
+        for (const pr of promotions) {
+            pr.details = promoDetailsMap[pr.promo_code] || [];
+        }
 
         const wishlistProductIds = wishlist.map(w => w.product_id);
 
@@ -408,13 +510,26 @@ class StoreBLL {
         const pct = Number(promo.discount_percent) || 0;
         const pType = (promo.promo_type || (Number(promo.min_order_value) > 0 ? 'ORDER_TOTAL' : 'NO_CONDITION')).toUpperCase();
         const minOrderVal = Number(promo.min_order_value) || 0;
+        const minQty = Math.max(1, Number(promo.min_qty) || 1);
+
+        if (pType === 'COMBO_QTY') {
+            const totalQty = cartItems.reduce((s, i) => s + (Number(i.quantity) || 0), 0);
+            if (totalQty < minQty) {
+                throw new Error(`Mã "${promo.promo_code}" là khuyến mãi mua gộp từ ${minQty} sản phẩm trở lên (hiện tại mới chọn ${totalQty} sản phẩm).`);
+            }
+            return Math.round((totalAmount * pct) / 100);
+        }
 
         if (pType === 'PRODUCT') {
             const targetPid = Number(promo.target_product_id) || 0;
             const targetCat = String(promo.target_category || '').trim().toLowerCase();
+            const detailPids = Array.isArray(promo.details) && promo.details.length > 0
+                ? new Set(promo.details.map(d => Number(d.product_id)))
+                : null;
             const matchedItems = cartItems.filter(item => {
                 if (targetPid > 0) return Number(item.product_id) === targetPid;
                 if (targetCat) return String(item.category || '').trim().toLowerCase() === targetCat;
+                if (detailPids && detailPids.size > 0) return detailPids.has(Number(item.product_id));
                 return true;
             });
             if (matchedItems.length === 0) {
@@ -488,10 +603,13 @@ class StoreBLL {
         }
 
         const cleanName = String(customerName || '').trim();
-        const cleanPhone = String(customerPhone || '').trim();
+        const cleanPhone = String(customerPhone || '').replace(/[\s.-]/g, '');
         const cleanAddr = String(addressText || '').trim();
-        if (!cleanAddr) {
-            throw new Error("Vui lòng chọn hoặc nhập địa chỉ giao hàng.");
+        if (cleanPhone && !/^0\d{9,10}$/.test(cleanPhone)) {
+            throw new Error("Số điện thoại nhận hàng không hợp lệ (phải bắt đầu bằng 0 và gồm 10–11 số).");
+        }
+        if (!cleanAddr || cleanAddr.length < 5) {
+            throw new Error("Vui lòng nhập địa chỉ giao hàng chi tiết (tối thiểu 5 ký tự).");
         }
         const finalCustomerName = cleanName
             ? (cleanPhone && !cleanName.includes(cleanPhone) ? `${cleanName} (${cleanPhone})` : cleanName)
@@ -515,6 +633,7 @@ class StoreBLL {
             const codeClean = String(promoCode).trim().toUpperCase();
             const promo = await dal.getPromoByCode(codeClean);
             if (!promo) throw new Error(`Mã khuyến mãi "${codeClean}" không hợp lệ.`);
+            promo.details = await dal.getPromotionDetailsByCode(codeClean);
 
             discountAmount = this.evaluatePromotionForItems(promo, cartItems, totalAmount);
             appliedPromoInfo = promo;
@@ -524,6 +643,7 @@ class StoreBLL {
         const finalAmount = Math.max(0, totalAmount - discountAmount);
         const invoiceCode = "HD-" + Math.floor(1000 + Math.random() * 9000);
         const itemsSummaryStr = summaryParts.join(", ");
+        const assignedEmployeeId = 3; // NV Bán hàng trực tuyến tiếp nhận mặc định
 
         for (const item of cartItems) {
             await dal.deductProductStock(item.product_id, item.quantity);
@@ -541,7 +661,8 @@ class StoreBLL {
             finalAmount,
             paymentMethod || 'Thanh toán khi nhận hàng (COD)',
             'Chờ xác nhận',
-            appliedPromoCode
+            appliedPromoCode,
+            assignedEmployeeId
         );
 
         // 2. Lưu chi tiết từng dòng vào order_details & xuất hóa đơn vào invoices
@@ -564,7 +685,7 @@ class StoreBLL {
                 line_total: lineTotal
             });
         }
-        await dal.insertInvoice(ordRes.lastID, invoiceCode, 'Chờ xác nhận');
+        await dal.insertInvoice(ordRes.lastID, invoiceCode, 'Chờ xác nhận', uid, assignedEmployeeId);
 
         // 3. Nếu đăng nhập: chỉ xóa các sản phẩm đã tích chọn khỏi giỏ hàng (tách đơn kiểu Shopee)
         if (!isGuestCheckout && uid > 0) {
@@ -685,9 +806,17 @@ class StoreBLL {
             throw new Error(`Chỉ có thể hủy đơn khi đang ở trạng thái "Chờ xác nhận" (Trạng thái hiện tại: ${order.status}).`);
         }
 
-        const items = parseOrderItemsSummary(order.items_summary);
-        for (const item of items) {
-            await dal.restoreProductStockByName(item.product_name, item.quantity);
+        const details = await dal.getOrderDetailsByOrderId(order.order_id);
+        if (details && details.length > 0) {
+            for (const d of details) {
+                if (d.product_id > 0) await dal.restoreProductStockById(d.product_id, d.quantity);
+                else await dal.restoreProductStockByName(d.product_name, d.quantity);
+            }
+        } else {
+            const items = parseOrderItemsSummary(order.items_summary);
+            for (const item of items) {
+                await dal.restoreProductStockByName(item.product_name, item.quantity);
+            }
         }
 
         await dal.updateOrderStatus(order.order_id, 'Đã hủy');
@@ -795,7 +924,7 @@ class StoreBLL {
         }
 
         const totalCost = qty * importPrice;
-        await dal.insertImportReceipt(product.supplier_name, product.product_name, qty, importPrice, totalCost);
+        await dal.insertImportReceipt(product.supplier_name, product.product_name, qty, importPrice, totalCost, productId, Number(data.employee_id) || 2);
         await dal.updateProductStockAndPrice(productId, qty, newSellingPrice);
         return { success: true, totalCost };
     }
@@ -859,10 +988,12 @@ class StoreBLL {
         let promoType = 'NO_CONDITION';
         if (rawType === 'ORDER_TOTAL' || rawType === 'MIN_ORDER') promoType = 'ORDER_TOTAL';
         else if (rawType === 'PRODUCT') promoType = 'PRODUCT';
+        else if (rawType === 'COMBO_QTY') promoType = 'COMBO_QTY';
 
         const minOrderValue = promoType === 'ORDER_TOTAL'
-            ? Math.max(0, Number(data.min_order_value) || 0)
+            ? Math.max(100000, Number(data.min_order_value) || 0)
             : (promoType === 'PRODUCT' ? Math.max(0, Number(data.min_order_value) || 0) : 0);
+        const minQty = promoType === 'COMBO_QTY' ? Math.max(2, Number(data.min_qty) || 2) : 1;
 
         const targetCategory = promoType === 'PRODUCT' ? String(data.target_category || '').trim() : '';
         const targetProductId = promoType === 'PRODUCT' ? (Number(data.target_product_id) || 0) : 0;
@@ -880,19 +1011,24 @@ class StoreBLL {
             }
         } else if (promoType === 'ORDER_TOTAL') {
             targetProductName = `Đơn từ ${(minOrderValue / 1000000).toLocaleString('vi-VN')} triệu`;
+        } else if (promoType === 'COMBO_QTY') {
+            targetProductName = `Mua từ ${minQty} sản phẩm`;
         } else {
             targetProductName = 'Toàn bộ sản phẩm';
         }
 
-        const conditionType = promoType === 'ORDER_TOTAL' ? 'MIN_ORDER' : (promoType === 'PRODUCT' ? 'PRODUCT' : 'NONE');
+        const conditionType = promoType === 'ORDER_TOTAL' ? 'MIN_ORDER' : (promoType === 'PRODUCT' ? 'PRODUCT' : (promoType === 'COMBO_QTY' ? 'COMBO_QTY' : 'NONE'));
         const defaultDesc = promoType === 'PRODUCT'
             ? `Giảm ${percent}% riêng cho ${targetProductName}`
             : (promoType === 'ORDER_TOTAL'
                 ? `Giảm ${percent}% cho đơn hàng từ ${minOrderValue.toLocaleString('vi-VN')} ₫`
-                : `Giảm trực tiếp ${percent}% không điều kiện cho mọi đơn hàng`);
+                : (promoType === 'COMBO_QTY'
+                    ? `Mua gộp từ ${minQty} sản phẩm trở lên giảm ${percent}%`
+                    : `Giảm trực tiếp ${percent}% không điều kiện cho mọi đơn hàng`));
 
-        return await dal.insertPromotion(
-            data.promo_code.trim().toUpperCase(),
+        const cleanCode = data.promo_code.trim().toUpperCase();
+        const res = await dal.insertPromotion(
+            cleanCode,
             percent,
             (data.description && data.description.trim()) ? data.description.trim() : defaultDesc,
             minOrderValue,
@@ -900,14 +1036,38 @@ class StoreBLL {
             promoType,
             targetCategory,
             targetProductId,
-            targetProductName
+            targetProductName,
+            minQty
         );
+
+        if (promoType === 'PRODUCT' && targetProductId > 0) {
+            const p = await dal.getProductById(targetProductId);
+            if (p) await dal.insertPromotionDetail(cleanCode, p.product_id, p.product_name, 1, percent, 'Áp dụng theo sản phẩm chỉ định');
+        }
+        return res;
+    }
+
+    async adminAddPromoDetail(data) {
+        const promoCode = String(data.promo_code || '').trim().toUpperCase();
+        const productId = Number(data.product_id);
+        const minQty = Math.max(1, Number(data.min_qty) || 1);
+        const pct = Math.min(90, Math.max(1, Number(data.discount_percent) || 10));
+        if (!promoCode || !productId) throw new Error("Vui lòng chọn mã khuyến mãi và sản phẩm chi tiết.");
+        const prod = await dal.getProductById(productId);
+        if (!prod) throw new Error("Sản phẩm không tồn tại.");
+        return await dal.insertPromotionDetail(promoCode, prod.product_id, prod.product_name, minQty, pct, (data.note || '').trim());
+    }
+
+    async adminDeletePromoDetail(detailId) {
+        return await dal.deletePromotionDetail(Number(detailId));
     }
 
     async adminUpdateProduct(productId, data) {
         const id = Number(productId);
         const existing = await dal.getProductById(id);
         if (!existing) throw new Error("Không tìm thấy sản phẩm cần sửa.");
+        if (data.price !== undefined && Number(data.price) < 0) throw new Error("Giá bán không được âm.");
+        if (data.stock_quantity !== undefined && Number(data.stock_quantity) < 0) throw new Error("Số lượng tồn kho không được âm.");
 
         return await dal.updateProduct(
             id,
@@ -924,42 +1084,77 @@ class StoreBLL {
     }
 
     async adminDeleteProduct(productId) {
-        return await dal.deleteProduct(Number(productId));
+        const id = Number(productId);
+        const usage = await dal.countProductUsage(id);
+        if (usage > 0) {
+            throw new Error("Không thể xóa thiết bị này vì đã phát sinh trong Hóa đơn bán hàng hoặc Phiếu nhập kho (đảm bảo toàn vẹn khóa ngoại CSDL)!");
+        }
+        return await dal.deleteProduct(id);
     }
 
-    async adminUpdateOrderStatus(orderId, status) {
+    async adminUpdateOrderStatus(orderId, status, employeeId = null) {
         const id = Number(orderId);
         if (!status) throw new Error("Trạng thái đơn hàng không hợp lệ.");
 
         const order = await dal.getOrderById(id);
         if (!order) throw new Error("Không tìm thấy đơn hàng.");
 
+        // Kiểm tra logic nghiệp vụ chuyển trạng thái hợp lệ (State Machine)
+        if (order.status === 'Đã hủy' && status !== 'Đã hủy') {
+            throw new Error("Đơn hàng đã hủy và hoàn lại kho, không thể chuyển ngược sang trạng thái khác!");
+        }
+        if (order.status === 'Hoàn thành' && status === 'Đã hủy') {
+            throw new Error("Đơn hàng đã giao hoàn tất và quyết toán, không thể hủy!");
+        }
+
         if (status === 'Đã hủy' && order.status !== 'Đã hủy') {
-            const items = parseOrderItemsSummary(order.items_summary);
-            for (const item of items) {
-                await dal.restoreProductStockByName(item.product_name, item.quantity);
+            const details = await dal.getOrderDetailsByOrderId(id);
+            if (details && details.length > 0) {
+                for (const d of details) {
+                    if (d.product_id > 0) await dal.restoreProductStockById(d.product_id, d.quantity);
+                    else await dal.restoreProductStockByName(d.product_name, d.quantity);
+                }
+            } else {
+                const items = parseOrderItemsSummary(order.items_summary);
+                for (const item of items) {
+                    await dal.restoreProductStockByName(item.product_name, item.quantity);
+                }
             }
         }
 
-        await dal.updateOrderStatus(id, status);
+        await dal.updateOrderStatus(id, status, employeeId ? Number(employeeId) : null);
 
-        await dal.insertNotification(
-            'Customer',
-            order.user_id,
-            `Cập nhật đơn hàng #${order.invoice_code}`,
-            `Đơn hàng #${order.invoice_code} (${Number(order.final_amount).toLocaleString('vi-VN')} ₫) đã chuyển trạng thái: ${status}.`,
-            order.invoice_code
-        );
+        if (Number(order.user_id) > 0) {
+            await dal.insertNotification(
+                'Customer',
+                order.user_id,
+                `Cập nhật đơn hàng #${order.invoice_code}`,
+                `Đơn hàng #${order.invoice_code} (${Number(order.final_amount).toLocaleString('vi-VN')} ₫) đã chuyển trạng thái: ${status}.`,
+                order.invoice_code
+            );
+        }
 
         return { success: true, orderId: id, status, invoiceCode: order.invoice_code };
     }
 
-    async adminDeleteSupplier(supplierId) { return await dal.deleteSupplier(Number(supplierId)); }
+    async adminDeleteSupplier(supplierId) {
+        const id = Number(supplierId);
+        const cnt = await dal.countSupplierProducts(id);
+        if (cnt > 0) throw new Error(`Không thể xóa Nhà cung cấp đang liên kết với ${cnt} sản phẩm trong kho!`);
+        return await dal.deleteSupplier(id);
+    }
     async adminDeletePromotion(promoCode) { return await dal.deletePromotion(String(promoCode).trim()); }
-    async adminDeleteEmployee(employeeId) { return await dal.deleteEmployee(Number(employeeId)); }
+    async adminDeleteEmployee(employeeId) {
+        const id = Number(employeeId);
+        const cnt = await dal.countEmployeeUsage(id);
+        if (cnt > 0) throw new Error(`Không thể xóa Nhân viên đã phụ trách ${cnt} Hóa đơn / Phiếu nhập kho!`);
+        return await dal.deleteEmployee(id);
+    }
     async adminDeleteUser(userId) {
         const id = Number(userId);
         if (id === 1) throw new Error("Không thể xóa tài khoản Quản trị viên gốc của hệ thống.");
+        const ordCnt = await dal.countUserOrders(id);
+        if (ordCnt > 0) throw new Error(`Không thể xóa Khách hàng đã phát sinh ${ordCnt} hóa đơn mua hàng!`);
         return await dal.deleteUser(id);
     }
     async adminDeleteAddress(addressId) { return await dal.deleteAddress(Number(addressId)); }

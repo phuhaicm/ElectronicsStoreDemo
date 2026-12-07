@@ -32,6 +32,7 @@ db.serialize(() => {
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )`);
     db.run(`ALTER TABLE users ADD COLUMN email TEXT DEFAULT ''`, () => {});
+    db.run(`ALTER TABLE users ADD COLUMN address TEXT DEFAULT ''`, () => {});
     db.run(`ALTER TABLE users ADD COLUMN created_at TEXT DEFAULT '2026-01-10 08:00:00'`, () => {});
 
     // [SCHEMA-03] Quản lý nhân viên (employees)
@@ -85,6 +86,7 @@ db.serialize(() => {
         image_url TEXT,
         description TEXT
     )`);
+    db.run(`ALTER TABLE products ADD COLUMN supplier_id INTEGER DEFAULT 1`, () => {});
     db.run(`ALTER TABLE products ADD COLUMN brand TEXT DEFAULT ''`, () => {});
     db.run(`ALTER TABLE products ADD COLUMN warranty_months INTEGER DEFAULT 12`, () => {});
     db.run(`ALTER TABLE products ADD COLUMN image_url TEXT`, () => {});
@@ -121,10 +123,24 @@ db.serialize(() => {
     )`);
     db.run(`ALTER TABLE promotions ADD COLUMN min_order_value REAL DEFAULT 0`, () => {});
     db.run(`ALTER TABLE promotions ADD COLUMN condition_type TEXT DEFAULT 'NONE'`, () => {});
+    db.run(`ALTER TABLE promotions ADD COLUMN min_qty INTEGER DEFAULT 1`, () => {});
     db.run(`ALTER TABLE promotions ADD COLUMN promo_type TEXT DEFAULT 'NO_CONDITION'`, () => {});
     db.run(`ALTER TABLE promotions ADD COLUMN target_category TEXT DEFAULT ''`, () => {});
     db.run(`ALTER TABLE promotions ADD COLUMN target_product_id INTEGER DEFAULT 0`, () => {});
     db.run(`ALTER TABLE promotions ADD COLUMN target_product_name TEXT DEFAULT ''`, () => {});
+
+    // [SCHEMA-09B] Chi tiết khuyến mãi theo sản phẩm (promotion_details - SubForm của promotions)
+    db.run(`CREATE TABLE IF NOT EXISTS promotion_details (
+        promo_detail_id INTEGER PRIMARY KEY AUTOINCREMENT,
+        promo_code TEXT NOT NULL,
+        product_id INTEGER NOT NULL,
+        product_name TEXT NOT NULL,
+        min_qty INTEGER DEFAULT 1,
+        discount_percent INTEGER NOT NULL,
+        note TEXT DEFAULT '',
+        FOREIGN KEY (promo_code) REFERENCES promotions(promo_code) ON DELETE CASCADE,
+        FOREIGN KEY (product_id) REFERENCES products(product_id)
+    )`);
 
     // [SCHEMA-10] Quản lý đơn đặt hàng (orders)
     db.run(`CREATE TABLE IF NOT EXISTS orders (
@@ -144,6 +160,7 @@ db.serialize(() => {
     )`);
     db.run("ALTER TABLE orders ADD COLUMN status TEXT DEFAULT 'Chờ xác nhận'", () => {});
     db.run("ALTER TABLE orders ADD COLUMN promo_code TEXT DEFAULT ''", () => {});
+    db.run("ALTER TABLE orders ADD COLUMN employee_id INTEGER DEFAULT 1", () => {});
 
     // [SCHEMA-11] Chi tiết từng sản phẩm trong đơn hàng (order_details)
     db.run(`CREATE TABLE IF NOT EXISTS order_details (
@@ -160,22 +177,43 @@ db.serialize(() => {
     db.run(`CREATE TABLE IF NOT EXISTS invoices (
         invoice_id INTEGER PRIMARY KEY AUTOINCREMENT,
         order_id INTEGER UNIQUE NOT NULL,
+        user_id INTEGER DEFAULT 0,
+        employee_id INTEGER DEFAULT 1,
         invoice_code TEXT UNIQUE NOT NULL,
         tax_code TEXT DEFAULT '0316889922',
         issued_date DATETIME DEFAULT CURRENT_TIMESTAMP,
         issued_by TEXT DEFAULT 'Hệ thống Điện Máy Việt',
         payment_status TEXT DEFAULT 'Đã thanh toán'
     )`);
+    db.run("ALTER TABLE invoices ADD COLUMN user_id INTEGER DEFAULT 0", () => {});
+    db.run("ALTER TABLE invoices ADD COLUMN employee_id INTEGER DEFAULT 1", () => {});
 
-    // [SCHEMA-13] Quản lý phiếu nhập hàng (import_receipts)
+    // [SCHEMA-13] Quản lý phiếu nhập hàng (import_receipts) & Chi tiết phiếu nhập (import_details)
     db.run(`CREATE TABLE IF NOT EXISTS import_receipts (
         receipt_id INTEGER PRIMARY KEY AUTOINCREMENT,
+        supplier_id INTEGER DEFAULT 1,
+        employee_id INTEGER DEFAULT 2,
+        product_id INTEGER DEFAULT 0,
         supplier_name TEXT NOT NULL,
         product_name TEXT NOT NULL,
         quantity INTEGER NOT NULL,
         import_price REAL NOT NULL,
         total_cost REAL NOT NULL,
         import_date DATETIME DEFAULT CURRENT_TIMESTAMP
+    )`);
+    db.run("ALTER TABLE import_receipts ADD COLUMN supplier_id INTEGER DEFAULT 1", () => {});
+    db.run("ALTER TABLE import_receipts ADD COLUMN employee_id INTEGER DEFAULT 2", () => {});
+    db.run("ALTER TABLE import_receipts ADD COLUMN product_id INTEGER DEFAULT 0", () => {});
+
+    db.run(`CREATE TABLE IF NOT EXISTS import_details (
+        import_detail_id INTEGER PRIMARY KEY AUTOINCREMENT,
+        receipt_id INTEGER NOT NULL,
+        product_id INTEGER NOT NULL,
+        product_name TEXT NOT NULL,
+        quantity INTEGER NOT NULL,
+        import_price REAL NOT NULL,
+        line_total REAL NOT NULL,
+        FOREIGN KEY (receipt_id) REFERENCES import_receipts(receipt_id) ON DELETE CASCADE
     )`);
 
     // [SCHEMA-14] Thông báo thời gian thực (notifications)
@@ -209,16 +247,22 @@ db.serialize(() => {
     db.run(`INSERT OR IGNORE INTO roles (role_name, description) VALUES ('Admin', 'Quản trị viên toàn quyền hệ thống')`);
     db.run(`INSERT OR IGNORE INTO roles (role_name, description) VALUES ('Customer', 'Khách hàng mua sắm trực tuyến')`);
 
-    // 2. Tài khoản người dùng (Cập nhật email cho user cũ & thêm khách hàng mẫu)
-    db.run(`INSERT OR IGNORE INTO users (username, password, full_name, email, phone, role) VALUES ('admin', '123456', 'Quản Trị Viên Hệ Thống', 'admin@dienmayviet.vn', '0901234567', 'Admin')`);
-    db.run(`INSERT OR IGNORE INTO users (username, password, full_name, email, phone, role) VALUES ('khachhang1', '123456', 'Lê Nguyễn Phú Hải', 'phuhai.le@gmail.com', '0988777666', 'Customer')`);
-    db.run(`INSERT OR IGNORE INTO users (username, password, full_name, email, phone, role) VALUES ('nguyenvanan', '123456', 'Nguyễn Văn An', 'an.nguyen@gmail.com', '0912345678', 'Customer')`);
-    db.run(`INSERT OR IGNORE INTO users (username, password, full_name, email, phone, role) VALUES ('tranthibinh', '123456', 'Trần Thị Bình', 'binh.tran@gmail.com', '0938112233', 'Customer')`);
-    db.run(`INSERT OR IGNORE INTO users (username, password, full_name, email, phone, role) VALUES ('phamgiahuy', '123456', 'Phạm Gia Huy', 'giahuy.pham@gmail.com', '0977445566', 'Customer')`);
-    db.run(`INSERT OR IGNORE INTO users (username, password, full_name, email, phone, role) VALUES ('vohoangyen', '123456', 'Võ Hoàng Yến', 'hoangyen.vo@gmail.com', '0909887766', 'Customer')`);
+    // 2. Tài khoản & Khách hàng mẫu đa tỉnh thành (TP.HCM, Hà Nội, Đà Nẵng, Cần Thơ - Phục vụ tìm kiếm nâng cao "tphcm hoặc hà nội")
+    db.run(`INSERT OR IGNORE INTO users (username, password, full_name, email, phone, address, role) VALUES ('admin', '123456', 'Quản Trị Viên Hệ Thống', 'admin@dienmayviet.vn', '0901234567', '33 Lê Duẩn, Quận 1, TP.HCM', 'Admin')`);
+    db.run(`INSERT OR IGNORE INTO users (username, password, full_name, email, phone, address, role) VALUES ('khachhang1', '123456', 'Lê Nguyễn Phú Hải', 'phuhai.le@gmail.com', '0988777666', '273 An Dương Vương, Quận 5, TP.HCM', 'Customer')`);
+    db.run(`INSERT OR IGNORE INTO users (username, password, full_name, email, phone, address, role) VALUES ('nguyenvanan', '123456', 'Nguyễn Văn An', 'an.nguyen@gmail.com', '0912345678', '45 Lê Lợi, Quận 1, TP.HCM', 'Customer')`);
+    db.run(`INSERT OR IGNORE INTO users (username, password, full_name, email, phone, address, role) VALUES ('tranthibinh', '123456', 'Trần Thị Bình', 'binh.tran@gmail.com', '0938112233', '88 Cầu Giấy, Quận Cầu Giấy, Hà Nội', 'Customer')`);
+    db.run(`INSERT OR IGNORE INTO users (username, password, full_name, email, phone, address, role) VALUES ('phamgiahuy', '123456', 'Phạm Gia Huy', 'giahuy.pham@gmail.com', '0977445566', '120 Phố Huế, Quận Hai Bà Trưng, Hà Nội', 'Customer')`);
+    db.run(`INSERT OR IGNORE INTO users (username, password, full_name, email, phone, address, role) VALUES ('vohoangyen', '123456', 'Võ Hoàng Yến', 'hoangyen.vo@gmail.com', '0909887766', '102 Điện Biên Phủ, Quận Thanh Khê, Đà Nẵng', 'Customer')`);
+    db.run(`INSERT OR IGNORE INTO users (username, password, full_name, email, phone, address, role) VALUES ('dangquockhanh', '123456', 'Đặng Quốc Khánh', 'khanh.dq@gmail.com', '0966554433', '18 Tràng Tiền, Quận Hoàn Kiếm, Hà Nội', 'Customer')`);
+    db.run(`INSERT OR IGNORE INTO users (username, password, full_name, email, phone, address, role) VALUES ('hoangminhtuan', '123456', 'Hoàng Minh Tuấn', 'tuan.hm@gmail.com', '0944332211', '56 Nguyễn Trãi, Quận Ninh Kiều, Cần Thơ', 'Customer')`);
 
-    db.run(`UPDATE users SET email = 'admin@dienmayviet.vn' WHERE username = 'admin' AND (email IS NULL OR email = '')`);
-    db.run(`UPDATE users SET email = 'phuhai.le@gmail.com' WHERE username = 'khachhang1' AND (email IS NULL OR email = '')`);
+    db.run(`UPDATE users SET email = 'admin@dienmayviet.vn', address = '33 Lê Duẩn, Quận 1, TP.HCM' WHERE username = 'admin' AND (address IS NULL OR address = '')`);
+    db.run(`UPDATE users SET email = 'phuhai.le@gmail.com', address = '273 An Dương Vương, Quận 5, TP.HCM' WHERE username = 'khachhang1' AND (address IS NULL OR address = '')`);
+    db.run(`UPDATE users SET address = '45 Lê Lợi, Quận 1, TP.HCM' WHERE username = 'nguyenvanan' AND (address IS NULL OR address = '')`);
+    db.run(`UPDATE users SET address = '88 Cầu Giấy, Quận Cầu Giấy, Hà Nội' WHERE username = 'tranthibinh'`);
+    db.run(`UPDATE users SET address = '120 Phố Huế, Quận Hai Bà Trưng, Hà Nội' WHERE username = 'phamgiahuy'`);
+    db.run(`UPDATE users SET address = '102 Điện Biên Phủ, Quận Thanh Khê, Đà Nẵng' WHERE username = 'vohoangyen'`);
 
     // 3. Nhà cung cấp (6 đơn vị lớn)
     const suppliersSeed = [
@@ -470,26 +514,58 @@ db.serialize(() => {
     }
     db.run("UPDATE products SET price = 1290000, stock_quantity = 18 WHERE product_name LIKE '%Logitech G502%' AND price = 0");
 
-    // 7. Voucher khuyến mãi đầy đủ 3 loại: Toàn sàn (NO_CONDITION), Tổng tiền đơn (ORDER_TOTAL), Theo sản phẩm/danh mục (PRODUCT)
+    // Đồng bộ khóa ngoại supplier_id cho bảng products (Không lủng CSDL)
+    db.run(`UPDATE products SET supplier_id = COALESCE((SELECT s.supplier_id FROM suppliers s WHERE s.supplier_name = products.supplier_name LIMIT 1), 1)`);
+
+    // 7. Voucher khuyến mãi đầy đủ 4 loại: Toàn sàn (NO_CONDITION), Tổng tiền đơn (ORDER_TOTAL), Theo sản phẩm (PRODUCT), Mua nhiều giảm sâu (COMBO_QTY) + Bảng chi tiết promotion_details
     db.run(`DELETE FROM promotions WHERE promo_code = 'TECH15'`);
     const promoSeeds = [
-        ['FREESHIP5', 5, 'Giảm ngay 5% trợ giá giao hàng toàn quốc, áp dụng mọi đơn', 0, 'NONE', 'NO_CONDITION', '', 0, 'Toàn bộ sản phẩm'],
-        ['SALE10', 10, 'Giảm trực tiếp 10% không điều kiện cho mọi đơn hàng', 0, 'NONE', 'NO_CONDITION', '', 0, 'Toàn bộ sản phẩm'],
-        ['DON15TR', 15, 'Giảm 15% cho đơn hàng có tổng tiền từ 15.000.000 ₫', 15000000, 'MIN_ORDER', 'ORDER_TOTAL', '', 0, 'Đơn từ 15 triệu'],
-        ['SGU20', 20, 'Ưu đãi sinh viên giảm 20% cho đơn từ 20.000.000 ₫', 20000000, 'MIN_ORDER', 'ORDER_TOTAL', '', 0, 'Đơn từ 20 triệu'],
-        ['VIP25', 25, 'Đặc quyền VIP giảm 25% cho đơn tổng tiền từ 50.000.000 ₫', 50000000, 'MIN_ORDER', 'ORDER_TOTAL', '', 0, 'Đơn từ 50 triệu'],
-        ['PHONE15', 15, 'Giảm ngay 15% áp dụng riêng cho dòng sản phẩm Smartphone', 0, 'PRODUCT', 'PRODUCT', 'Smartphone', 0, 'Danh mục Smartphone'],
-        ['LAPTOP12', 12, 'Giảm ngay 12% áp dụng riêng cho dòng sản phẩm Laptop', 0, 'PRODUCT', 'PRODUCT', 'Laptop', 0, 'Danh mục Laptop'],
-        ['PHUKIEN20', 20, 'Giảm sốc 20% áp dụng riêng cho dòng Phụ kiện công nghệ', 0, 'PRODUCT', 'PRODUCT', 'Phụ kiện', 0, 'Danh mục Phụ kiện']
+        ['FREESHIP5', 5, 'Giảm ngay 5% trợ giá giao hàng toàn quốc, áp dụng mọi đơn', 0, 1, 'NONE', 'NO_CONDITION', '', 0, 'Toàn bộ sản phẩm'],
+        ['SALE10', 10, 'Giảm trực tiếp 10% không điều kiện cho mọi đơn hàng', 0, 1, 'NONE', 'NO_CONDITION', '', 0, 'Toàn bộ sản phẩm'],
+        ['DON15TR', 15, 'Giảm 15% cho đơn hàng có tổng tiền từ 15.000.000 ₫', 15000000, 1, 'MIN_ORDER', 'ORDER_TOTAL', '', 0, 'Đơn từ 15 triệu'],
+        ['SGU20', 20, 'Ưu đãi sinh viên giảm 20% cho đơn từ 20.000.000 ₫', 20000000, 1, 'MIN_ORDER', 'ORDER_TOTAL', '', 0, 'Đơn từ 20 triệu'],
+        ['VIP25', 25, 'Đặc quyền VIP giảm 25% cho đơn tổng tiền từ 50.000.000 ₫', 50000000, 1, 'MIN_ORDER', 'ORDER_TOTAL', '', 0, 'Đơn từ 50 triệu'],
+        ['PHONE15', 15, 'Giảm ngay 15% áp dụng riêng cho dòng sản phẩm Smartphone', 0, 1, 'PRODUCT', 'PRODUCT', 'Smartphone', 0, 'Danh mục Smartphone'],
+        ['LAPTOP12', 12, 'Giảm ngay 12% áp dụng riêng cho dòng sản phẩm Laptop', 0, 1, 'PRODUCT', 'PRODUCT', 'Laptop', 0, 'Danh mục Laptop'],
+        ['PHUKIEN20', 20, 'Giảm sốc 20% áp dụng riêng cho dòng Phụ kiện công nghệ', 0, 1, 'PRODUCT', 'PRODUCT', 'Phụ kiện', 0, 'Danh mục Phụ kiện'],
+        ['COMBO2SP', 12, 'Mua gộp từ 2 sản phẩm trở lên giảm ngay 12% toàn đơn', 0, 2, 'COMBO_QTY', 'COMBO_QTY', '', 0, 'Mua từ 2 sản phẩm'],
+        ['COMBO3SP', 18, 'Mua gộp từ 3 sản phẩm trở lên giảm sâu 18% toàn đơn', 0, 3, 'COMBO_QTY', 'COMBO_QTY', '', 0, 'Mua từ 3 sản phẩm']
     ];
     for (const p of promoSeeds) {
         db.run(
             `INSERT OR REPLACE INTO promotions
-             (promo_code, discount_percent, description, min_order_value, condition_type, promo_type, target_category, target_product_id, target_product_name)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             (promo_code, discount_percent, description, min_order_value, min_qty, condition_type, promo_type, target_category, target_product_id, target_product_name)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             p
         );
     }
+
+    // Seed dữ liệu SubForm promotion_details (Chi tiết khuyến mãi theo từng sản phẩm)
+    db.get("SELECT COUNT(*) as cnt FROM promotion_details", (ePd, rPd) => {
+        if (rPd && rPd.cnt === 0) {
+            const pdSeeds = [
+                ['PHONE15', 'iPhone 16 Pro Max 256GB', 1, 15, 'Giảm 15% trực tiếp trên dòng flagship Apple'],
+                ['PHONE15', 'Samsung Galaxy S24 Ultra', 1, 15, 'Giảm 15% kèm bút S-Pen chính hãng'],
+                ['PHONE15', 'iPhone 15 128GB Chính Hãng VN/A', 1, 15, 'Giảm 15% dòng iPhone 15 tiêu chuẩn'],
+                ['LAPTOP12', 'MacBook Air M3 13 inch', 1, 12, 'Ưu đãi học sinh - sinh viên khối CNTT'],
+                ['LAPTOP12', 'Laptop ASUS ROG Strix G16 RTX 4060', 1, 12, 'Ưu đãi dòng Laptop Gaming hiệu năng cao'],
+                ['LAPTOP12', 'Laptop Dell XPS 13 9340 Core Ultra 7', 1, 12, 'Ưu đãi dòng Ultrabook doanh nhân'],
+                ['PHUKIEN20', 'Tai nghe Bluetooth AirPods Pro 2', 1, 20, 'Trợ giá phụ kiện âm thanh chính hãng'],
+                ['PHUKIEN20', 'Chuột Gaming Logitech G502', 1, 20, 'Giảm 20% phụ kiện gaming'],
+                ['PHUKIEN20', 'Loa Bluetooth Sony ULT Field 5', 1, 20, 'Giảm 20% loa di động chống nước']
+            ];
+            for (const pd of pdSeeds) {
+                db.get("SELECT product_id FROM products WHERE product_name = ?", [pd[1]], (eP, prod) => {
+                    if (prod) {
+                        db.run(
+                            "INSERT INTO promotion_details (promo_code, product_id, product_name, min_qty, discount_percent, note) VALUES (?, ?, ?, ?, ?, ?)",
+                            [pd[0], prod.product_id, pd[1], pd[2], pd[3], pd[4]]
+                        );
+                    }
+                });
+            }
+        }
+    });
 
     // 8. Lịch sử phiếu nhập kho (8 phiếu từ nhiều nhà cung cấp)
     db.get("SELECT COUNT(*) as count FROM import_receipts", (err, row) => {
@@ -549,35 +625,101 @@ db.serialize(() => {
         }
     });
 
-    // Bổ sung đơn hàng mẫu 2026 phủ đủ Top 10+ sản phẩm trên cả 4 Quý (Idempotent theo invoice_code)
-    const extraOrders2026 = [
-        ['HD-2610', 3, 'Nguyễn Văn An', '45 Lê Lợi, Quận 1, TP.HCM', 'iPad Pro M4 11 inch WiFi 256GB (x1), Ổ cứng SSD Samsung 990 PRO 1TB NVMe (x2)', 33390000, 3339000, 30051000, 'VNPay QR', 'Hoàn thành', 'SALE10', '2026-01-25 10:15:00'],
-        ['HD-2611', 5, 'Phạm Gia Huy', '88 Võ Văn Tần, Quận 3, TP.HCM', 'Laptop ASUS ROG Strix G16 RTX 4060 (x1), Màn hình ASUS TUF Gaming 27 inch 2K (x1)', 38880000, 3888000, 34992000, 'Chuyển khoản Ngân hàng', 'Hoàn thành', 'SALE10', '2026-03-08 15:40:00'],
-        ['HD-2612', 6, 'Võ Hoàng Yến', '102 Điện Biên Phủ, Bình Thạnh, TP.HCM', 'Laptop Dell XPS 13 9340 Core Ultra 7 (x1), Loa Bluetooth Sony ULT Field 5 (x2)', 45070000, 6760500, 38309500, 'VNPay QR', 'Hoàn thành', 'DON15TR', '2026-04-22 14:20:00'],
-        ['HD-2613', 4, 'Trần Thị Bình', '19 Nguyễn Văn Cừ, Quận 5, TP.HCM', 'iPhone 15 128GB Chính Hãng VN/A (x2), Samsung Galaxy Tab S9 FE 5G (x1)', 49970000, 4997000, 44973000, 'Ví MoMo', 'Hoàn thành', 'SALE10', '2026-06-14 09:50:00'],
-        ['HD-2614', 2, 'Lê Nguyễn Phú Hải', '273 An Dương Vương, Quận 5, TP.HCM', 'iPad Pro M4 11 inch WiFi 256GB (x1), Laptop ASUS ROG Strix G16 RTX 4060 (x1)', 59480000, 11896000, 47584000, 'VNPay QR', 'Hoàn thành', 'SGU20', '2026-07-28 16:10:00'],
-        ['HD-2615', 3, 'Nguyễn Văn An', '45 Lê Lợi, Quận 1, TP.HCM', 'Laptop Dell XPS 13 9340 Core Ultra 7 (x1), Màn hình ASUS TUF Gaming 27 inch 2K (x2), Ổ cứng SSD Samsung 990 PRO 1TB NVMe (x3)', 59120000, 5912000, 53208000, 'Chuyển khoản Ngân hàng', 'Hoàn thành', 'SALE10', '2026-09-05 11:30:00'],
-        ['HD-2616', 5, 'Phạm Gia Huy', '88 Võ Văn Tần, Quận 3, TP.HCM', 'iPhone 15 128GB Chính Hãng VN/A (x1), Samsung Galaxy Tab S9 FE 5G (x2), Loa Bluetooth Sony ULT Field 5 (x1)', 45760000, 4576000, 41184000, 'Ví MoMo', 'Hoàn thành', 'SALE10', '2026-10-12 10:05:00'],
-        ['HD-2617', 6, 'Võ Hoàng Yến', '102 Điện Biên Phủ, Bình Thạnh, TP.HCM', 'Màn hình ASUS TUF Gaming 27 inch 2K (x1), Ổ cứng SSD Samsung 990 PRO 1TB NVMe (x2), Loa Bluetooth Sony ULT Field 5 (x1)', 17080000, 854000, 16226000, 'Thanh toán khi nhận hàng (COD)', 'Chờ xác nhận', 'FREESHIP5', '2026-11-20 14:45:00']
+    // Bổ sung Phiếu nhập kho 3 năm gần nhất (2024 - 2025 - 2026) phục vụ thống kê Thu - Chi 3 năm
+    const multiYearImports = [
+        ['Apple Việt Nam', 'iPhone 15 128GB Chính Hãng VN/A', 12, 16000000, 192000000, '2024-02-15 09:30:00', 2],
+        ['ASUS Việt Nam', 'Màn hình ASUS TUF Gaming 27 inch 2K', 10, 5400000, 54000000, '2024-06-20 14:00:00', 2],
+        ['Samsung Electronics VN', 'Samsung Galaxy Tab S9 FE 5G', 10, 8800000, 88000000, '2024-10-12 10:15:00', 2],
+        ['Apple Việt Nam', 'MacBook Air M3 13 inch', 8, 22200000, 177600000, '2025-02-10 09:00:00', 2],
+        ['Samsung Electronics VN', 'Samsung Galaxy S24 Ultra', 8, 23500000, 188000000, '2025-05-18 15:20:00', 2],
+        ['Dell Technologies Việt Nam', 'Laptop Dell XPS 13 9340 Core Ultra 7', 5, 30500000, 152500000, '2025-08-25 11:10:00', 2],
+        ['Logitech Việt Nam', 'Chuột Gaming Logitech G502', 20, 950000, 19000000, '2025-11-09 16:00:00', 2]
     ];
-    for (const eo of extraOrders2026) {
+    for (const imp of multiYearImports) {
+        db.get("SELECT receipt_id FROM import_receipts WHERE import_date = ?", [imp[5]], (eImp, rImp) => {
+            if (!rImp) {
+                db.run(
+                    "INSERT INTO import_receipts (supplier_name, product_name, quantity, import_price, total_cost, import_date, employee_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    imp
+                );
+            }
+        });
+    }
+
+    // Bổ sung Đơn hàng lịch sử năm 2024 & 2025 + Đơn 2026 phủ đủ Top 10+ sản phẩm & đa nhân viên, đa tỉnh thành
+    const historicalAndExtraOrders = [
+        // Năm 2024 (Q1 - Q4)
+        ['HD-2401', 2, 3, 'Lê Nguyễn Phú Hải', '273 An Dương Vương, Quận 5, TP.HCM', 'iPhone 15 128GB Chính Hãng VN/A (x2), Tai nghe Bluetooth AirPods Pro 2 (x1)', 44470000, 4447000, 40023000, 'VNPay QR', 'Hoàn thành', 'SALE10', '2024-02-22 10:20:00'],
+        ['HD-2402', 4, 4, 'Trần Thị Bình', '88 Cầu Giấy, Quận Cầu Giấy, Hà Nội', 'MacBook Air M3 13 inch (x2), Chuột Gaming Logitech G502 (x2)', 55580000, 8337000, 47243000, 'Chuyển khoản Ngân hàng', 'Hoàn thành', 'DON15TR', '2024-05-14 14:45:00'],
+        ['HD-2403', 5, 3, 'Phạm Gia Huy', '120 Phố Huế, Quận Hai Bà Trưng, Hà Nội', 'Card đồ họa ASUS ROG RTX 4070 (x2), Màn hình ASUS TUF Gaming 27 inch 2K (x2)', 50780000, 5078000, 45702000, 'VNPay QR', 'Hoàn thành', 'SALE10', '2024-08-19 16:10:00'],
+        ['HD-2404', 6, 4, 'Võ Hoàng Yến', '102 Điện Biên Phủ, Quận Thanh Khê, Đà Nẵng', 'Samsung Galaxy Tab S9 FE 5G (x3), Loa Bluetooth Sony ULT Field 5 (x2)', 41550000, 4155000, 37395000, 'Ví MoMo', 'Hoàn thành', 'SALE10', '2024-11-25 11:05:00'],
+        // Năm 2025 (Q1 - Q4)
+        ['HD-2501', 3, 4, 'Nguyễn Văn An', '45 Lê Lợi, Quận 1, TP.HCM', 'iPhone 16 Pro Max 256GB (x2)', 65980000, 16495000, 49485000, 'VNPay QR', 'Hoàn thành', 'VIP25', '2025-02-18 09:30:00'],
+        ['HD-2502', 4, 3, 'Trần Thị Bình', '88 Cầu Giấy, Quận Cầu Giấy, Hà Nội', 'Laptop ASUS ROG Strix G16 RTX 4060 (x2)', 63980000, 12796000, 51184000, 'Chuyển khoản Ngân hàng', 'Hoàn thành', 'SGU20', '2025-05-24 15:00:00'],
+        ['HD-2503', 5, 6, 'Phạm Gia Huy', '120 Phố Huế, Quận Hai Bà Trưng, Hà Nội', 'Samsung Galaxy S24 Ultra (x2), Ổ cứng SSD Samsung 990 PRO 1TB NVMe (x2)', 61880000, 9282000, 52598000, 'VNPay QR', 'Hoàn thành', 'DON15TR', '2025-08-11 10:40:00'],
+        ['HD-2504', 2, 4, 'Lê Nguyễn Phú Hải', '273 An Dương Vương, Quận 5, TP.HCM', 'Laptop Dell XPS 13 9340 Core Ultra 7 (x2), Tai nghe Bluetooth AirPods Pro 2 (x2)', 83960000, 20990000, 62970000, 'VNPay QR', 'Hoàn thành', 'VIP25', '2025-11-16 14:25:00'],
+        // Năm 2026 (Q1 - Q4 phủ đủ Top 10+ SP)
+        ['HD-2610', 3, 3, 'Nguyễn Văn An', '45 Lê Lợi, Quận 1, TP.HCM', 'iPad Pro M4 11 inch WiFi 256GB (x1), Ổ cứng SSD Samsung 990 PRO 1TB NVMe (x2)', 33390000, 3339000, 30051000, 'VNPay QR', 'Hoàn thành', 'SALE10', '2026-01-25 10:15:00'],
+        ['HD-2611', 5, 4, 'Phạm Gia Huy', '120 Phố Huế, Quận Hai Bà Trưng, Hà Nội', 'Laptop ASUS ROG Strix G16 RTX 4060 (x1), Màn hình ASUS TUF Gaming 27 inch 2K (x1)', 38880000, 3888000, 34992000, 'Chuyển khoản Ngân hàng', 'Hoàn thành', 'SALE10', '2026-03-08 15:40:00'],
+        ['HD-2612', 6, 3, 'Võ Hoàng Yến', '102 Điện Biên Phủ, Quận Thanh Khê, Đà Nẵng', 'Laptop Dell XPS 13 9340 Core Ultra 7 (x1), Loa Bluetooth Sony ULT Field 5 (x2)', 45070000, 6760500, 38309500, 'VNPay QR', 'Hoàn thành', 'DON15TR', '2026-04-22 14:20:00'],
+        ['HD-2613', 4, 6, 'Trần Thị Bình', '88 Cầu Giấy, Quận Cầu Giấy, Hà Nội', 'iPhone 15 128GB Chính Hãng VN/A (x2), Samsung Galaxy Tab S9 FE 5G (x1)', 49970000, 4997000, 44973000, 'Ví MoMo', 'Hoàn thành', 'SALE10', '2026-06-14 09:50:00'],
+        ['HD-2614', 2, 4, 'Lê Nguyễn Phú Hải', '273 An Dương Vương, Quận 5, TP.HCM', 'iPad Pro M4 11 inch WiFi 256GB (x1), Laptop ASUS ROG Strix G16 RTX 4060 (x1)', 59480000, 11896000, 47584000, 'VNPay QR', 'Hoàn thành', 'SGU20', '2026-07-28 16:10:00'],
+        ['HD-2615', 3, 3, 'Nguyễn Văn An', '45 Lê Lợi, Quận 1, TP.HCM', 'Laptop Dell XPS 13 9340 Core Ultra 7 (x1), Màn hình ASUS TUF Gaming 27 inch 2K (x2), Ổ cứng SSD Samsung 990 PRO 1TB NVMe (x3)', 59120000, 5912000, 53208000, 'Chuyển khoản Ngân hàng', 'Hoàn thành', 'SALE10', '2026-09-05 11:30:00'],
+        ['HD-2616', 5, 5, 'Phạm Gia Huy', '120 Phố Huế, Quận Hai Bà Trưng, Hà Nội', 'iPhone 15 128GB Chính Hãng VN/A (x1), Samsung Galaxy Tab S9 FE 5G (x2), Loa Bluetooth Sony ULT Field 5 (x1)', 45760000, 4576000, 41184000, 'Ví MoMo', 'Hoàn thành', 'SALE10', '2026-10-12 10:05:00'],
+        ['HD-2617', 6, 4, 'Võ Hoàng Yến', '102 Điện Biên Phủ, Quận Thanh Khê, Đà Nẵng', 'Màn hình ASUS TUF Gaming 27 inch 2K (x1), Ổ cứng SSD Samsung 990 PRO 1TB NVMe (x2), Loa Bluetooth Sony ULT Field 5 (x1)', 17080000, 854000, 16226000, 'Thanh toán khi nhận hàng (COD)', 'Chờ xác nhận', 'FREESHIP5', '2026-11-20 14:45:00']
+    ];
+    for (const eo of historicalAndExtraOrders) {
         db.run(
             `INSERT OR IGNORE INTO orders
-             (invoice_code, user_id, customer_name, shipping_address, items_summary, total_amount, discount_amount, final_amount, payment_method, status, promo_code, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             (invoice_code, user_id, employee_id, customer_name, shipping_address, items_summary, total_amount, discount_amount, final_amount, payment_method, status, promo_code, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             eo
         );
     }
+    db.run(`INSERT OR IGNORE INTO orders (invoice_code, user_id, employee_id, customer_name, shipping_address, items_summary, total_amount, discount_amount, final_amount, payment_method, status, promo_code, created_at)
+            SELECT 'HD-2618', user_id, 3, 'Đặng Quốc Khánh', '18 Tràng Tiền, Quận Hoàn Kiếm, Hà Nội', 'MacBook Air M3 13 inch (x1), Chuột Gaming Logitech G502 (x1)', 27790000, 2779000, 25011000, 'VNPay QR', 'Hoàn thành', 'COMBO2SP', '2026-10-25 09:20:00'
+            FROM users WHERE username = 'dangquockhanh'`);
+    db.run(`INSERT OR IGNORE INTO orders (invoice_code, user_id, employee_id, customer_name, shipping_address, items_summary, total_amount, discount_amount, final_amount, payment_method, status, promo_code, created_at)
+            SELECT 'HD-2619', user_id, 5, 'Hoàng Minh Tuấn', '56 Nguyễn Trãi, Quận Ninh Kiều, Cần Thơ', 'iPad Pro M4 11 inch WiFi 256GB (x1), Tai nghe Bluetooth AirPods Pro 2 (x1)', 32980000, 3298000, 29682000, 'Chuyển khoản Ngân hàng', 'Hoàn thành', 'COMBO2SP', '2026-11-05 15:35:00'
+            FROM users WHERE username = 'hoangminhtuan'`);
+    db.run(`UPDATE orders SET user_id = (SELECT user_id FROM users WHERE username = 'dangquockhanh') WHERE invoice_code = 'HD-2618' AND EXISTS (SELECT 1 FROM users WHERE username = 'dangquockhanh')`);
+    db.run(`UPDATE orders SET user_id = (SELECT user_id FROM users WHERE username = 'hoangminhtuan') WHERE invoice_code = 'HD-2619' AND EXISTS (SELECT 1 FROM users WHERE username = 'hoangminhtuan')`);
+    // Đồng bộ chuẩn 100% khóa ngoại user_id theo đúng họ tên tài khoản khách hàng (tránh lệch ID tự tăng)
+    db.run(`UPDATE orders SET user_id = (SELECT u.user_id FROM users u WHERE u.full_name = orders.customer_name AND u.role = 'Customer' LIMIT 1)
+            WHERE EXISTS (SELECT 1 FROM users u WHERE u.full_name = orders.customer_name AND u.role = 'Customer')`);
+    db.run(`UPDATE customer_addresses SET user_id = (SELECT u.user_id FROM users u WHERE u.full_name = customer_addresses.recipient_name AND u.role = 'Customer' LIMIT 1)
+            WHERE EXISTS (SELECT 1 FROM users u WHERE u.full_name = customer_addresses.recipient_name AND u.role = 'Customer')`);
 
-    // Tự động đồng bộ bảng invoices và order_details từ các đơn hàng có sẵn
+    // Phân bổ nhân viên phụ trách (employee_id 1..6) cho các đơn hàng cũ và đồng bộ khóa ngoại cho import_receipts / import_details
+    db.run(`UPDATE orders SET employee_id = ((order_id % 6) + 1) WHERE employee_id IS NULL OR employee_id <= 1`);
+    db.run(`UPDATE import_receipts SET supplier_id = COALESCE((SELECT s.supplier_id FROM suppliers s WHERE s.supplier_name = import_receipts.supplier_name LIMIT 1), 1)`);
+    db.run(`UPDATE import_receipts SET product_id = COALESCE((SELECT p.product_id FROM products p WHERE p.product_name = import_receipts.product_name LIMIT 1), 0)`);
+    db.run(`UPDATE import_receipts SET employee_id = ((receipt_id % 6) + 1) WHERE employee_id IS NULL OR employee_id = 0`);
+
+    db.all("SELECT * FROM import_receipts", (eIr, irs) => {
+        if (!irs) return;
+        for (const ir of irs) {
+            db.get("SELECT COUNT(*) as cnt FROM import_details WHERE receipt_id = ?", [ir.receipt_id], (eId, rId) => {
+                if (rId && rId.cnt === 0) {
+                    db.run(
+                        "INSERT INTO import_details (receipt_id, product_id, product_name, quantity, import_price, line_total) VALUES (?, ?, ?, ?, ?, ?)",
+                        [ir.receipt_id, ir.product_id || 1, ir.product_name, ir.quantity, ir.import_price, ir.total_cost]
+                    );
+                }
+            });
+        }
+    });
+
+    // Tự động đồng bộ bảng invoices (kèm user_id, employee_id) và order_details từ các đơn hàng có sẵn
     db.all("SELECT * FROM orders", (err, orders) => {
         if (!orders) return;
         for (const ord of orders) {
             db.run(
-                `INSERT OR IGNORE INTO invoices (order_id, invoice_code, tax_code, issued_date, issued_by, payment_status)
-                 VALUES (?, ?, '0316889922', ?, 'Hệ thống Điện Máy Việt', ?)`,
-                [ord.order_id, ord.invoice_code, ord.created_at, ord.status === 'Hoàn thành' ? 'Đã quyết toán' : (ord.status === 'Đã hủy' ? 'Đã hủy' : 'Chờ xử lý')]
+                `INSERT OR IGNORE INTO invoices (order_id, user_id, employee_id, invoice_code, tax_code, issued_date, issued_by, payment_status)
+                 VALUES (?, ?, ?, ?, '0316889922', ?, 'Hệ thống Điện Máy Việt', ?)`,
+                [ord.order_id, ord.user_id || 0, ord.employee_id || 1, ord.invoice_code, ord.created_at, ord.status === 'Hoàn thành' ? 'Đã quyết toán' : (ord.status === 'Đã hủy' ? 'Đã hủy' : 'Chờ xử lý')]
             );
+            db.run(`UPDATE invoices SET user_id = ?, employee_id = ? WHERE order_id = ?`, [ord.user_id || 0, ord.employee_id || 1, ord.order_id]);
 
             db.get("SELECT COUNT(*) as cnt FROM order_details WHERE order_id = ?", [ord.order_id], (e2, r2) => {
                 if (r2 && r2.cnt === 0 && ord.items_summary) {
