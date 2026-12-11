@@ -1,0 +1,1003 @@
+/**
+ * ======================================================================================
+ * FILE CSS RIÊNG CHO GIAO DIỆN WEB ADMIN QUẢN TRỊ (ĐIỆN MÁY VIỆT)
+ * Đường dẫn: public/css/admin.css (được nhúng vào public/admin.html)
+ * --------------------------------------------------------------------------------------
+ * MỤC LỤC CÁC NHÓM GIAO DIỆN CHÍNH ĐỂ HỌC & CHỈNH SỬA:
+ *  1. Biến màu sắc chủ đạo (:root) — Tone Xanh Emerald chuyên nghiệp, không kéo ngang
+ *  2. Khung Sidebar trái & Topbar trên cùng (.sidebar, .topbar)
+ *  3. Hệ thống Thẻ KPI & Bảng Ma Trận Thống Kê 4 Quý (.metric-card, .matrix-table-pro)
+ *  4. Khung Master-Detail 2 cột dùng chung cho Hóa Đơn & Chương Trình Khuyến Mãi (.sz-order-shell)
+ *  5. Thanh bộ lọc & Phân trang (.sz-filter-card, .sz-pagination)
+ * ======================================================================================
+ */
+
+:root {
+            /* Bảng màu AIBAT Emerald Green & Mint White */
+            --brand-green: #16a34a;
+            --brand-green-dark: #15803d;
+            --brand-green-deep: #064e3b;
+            --brand-mint-bg: #f2f9f5;
+            --brand-mint-soft: #ecfdf5;
+            --brand-mint-pill: #dcfce7;
+            --brand-border: #d8ece0;
+            --text-dark: #0f291e;
+            --text-body: #334155;
+            --text-muted: #64748b;
+            --accent-amber: #d97706;
+            --accent-red: #e11d48;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html,
+        body {
+            background-color: var(--brand-mint-bg);
+            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            color: var(--text-body);
+            margin: 0;
+            padding: 0;
+            font-size: 0.875rem;
+            overflow-x: hidden;
+        }
+
+        /* ============================================================
+           SIDEBAR SÁNG HIỆN ĐẠI KIỂU AIBAT (CLEAN WHITE & EMERALD PILLS)
+           ============================================================ */
+        .admin-sidebar {
+            width: 236px;
+            min-height: 100vh;
+            background: #ffffff;
+            border-right: 1px solid var(--brand-border);
+            flex-shrink: 0;
+            display: flex;
+            flex-direction: column;
+            position: sticky;
+            top: 0;
+            height: 100vh;
+            box-shadow: 4px 0 20px rgba(21, 128, 61, 0.03);
+            z-index: 105;
+        }
+
+        .sidebar-header {
+            padding: 18px 18px 14px;
+            border-bottom: 1px solid #edf7f0;
+            display: flex;
+            align-items: center;
+            gap: 11px;
+        }
+
+        .sidebar-brand-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: 12px;
+            background: linear-gradient(135deg, #22c55e, #15803d);
+            color: #fff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.15rem;
+            font-weight: 800;
+            box-shadow: 0 4px 12px rgba(22, 163, 74, 0.28);
+        }
+
+        .sidebar-brand-text {
+            font-size: 1.1rem;
+            font-weight: 800;
+            color: var(--text-dark);
+            margin: 0;
+            line-height: 1.15;
+            letter-spacing: -0.3px;
+        }
+
+        .sidebar-brand-text span {
+            color: var(--brand-green);
+        }
+
+        .sidebar-brand-sub {
+            font-size: 0.7rem;
+            font-weight: 600;
+            color: var(--brand-green-dark);
+            background: var(--brand-mint-pill);
+            padding: 1px 8px;
+            border-radius: 999px;
+            display: inline-block;
+            margin-top: 2px;
+        }
+
+        .sidebar-user-card {
+            margin: 12px 14px 8px;
+            padding: 10px 12px;
+            background: var(--brand-mint-soft);
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            border: 1px solid #bbf7d0;
+        }
+
+        .sidebar-avatar {
+            width: 34px;
+            height: 34px;
+            border-radius: 50%;
+            background: var(--brand-green);
+            color: #fff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.85rem;
+            font-weight: 700;
+            flex-shrink: 0;
+        }
+
+        .sidebar-nav {
+            padding: 4px 12px;
+            flex: 1;
+            overflow-y: auto;
+        }
+
+        .sidebar-heading {
+            font-size: 0.68rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+            color: #64748b;
+            padding: 12px 12px 5px;
+            margin: 0;
+        }
+
+        .sidebar-link {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 9px 14px;
+            color: #334155;
+            text-decoration: none;
+            border-radius: 999px;
+            font-size: 0.84rem;
+            font-weight: 600;
+            transition: all 0.18s ease;
+            cursor: pointer;
+            margin-bottom: 4px;
+        }
+
+        .sidebar-link-left {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .sidebar-link i {
+            width: 18px;
+            font-size: 0.92rem;
+            text-align: center;
+            color: var(--brand-green);
+            transition: color 0.18s;
+        }
+
+        .sidebar-link:hover {
+            background-color: var(--brand-mint-soft);
+            color: var(--brand-green-dark);
+        }
+
+        .sidebar-link.active {
+            background: linear-gradient(135deg, #16a34a, #15803d);
+            color: #ffffff;
+            font-weight: 700;
+            box-shadow: 0 4px 12px rgba(22, 163, 74, 0.25);
+        }
+
+        .sidebar-link.active i {
+            color: #ffffff;
+        }
+
+        .sidebar-footer {
+            padding: 12px 14px;
+            border-top: 1px solid #edf7f0;
+        }
+
+        /* ============================================================
+           TOPBAR & BANNER KIỂU AIBAT
+           ============================================================ */
+        .admin-topbar {
+            height: 62px;
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(8px);
+            border-bottom: 1px solid var(--brand-border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 24px;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .topbar-pill-tag {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: var(--brand-mint-pill);
+            color: var(--brand-green-dark);
+            font-size: 0.72rem;
+            font-weight: 700;
+            padding: 3px 10px;
+            border-radius: 999px;
+            margin-right: 8px;
+        }
+
+        .topbar-title {
+            font-size: 1.08rem;
+            font-weight: 800;
+            color: var(--text-dark);
+            margin: 0;
+            display: inline-block;
+        }
+
+        .admin-content {
+            flex: 1;
+            padding: 18px 22px 28px;
+            min-width: 0;
+            max-width: 100%;
+            overflow-x: hidden;
+        }
+
+        /* Nút bấm bo tròn Pill chuẩn AIBAT */
+        .btn-aibat-primary {
+            background: linear-gradient(135deg, #16a34a, #15803d);
+            color: #fff;
+            border: none;
+            border-radius: 999px;
+            padding: 7px 18px;
+            font-weight: 700;
+            font-size: 0.82rem;
+            box-shadow: 0 3px 10px rgba(22, 163, 74, 0.22);
+            transition: all 0.18s;
+        }
+
+        .btn-aibat-primary:hover {
+            background: linear-gradient(135deg, #15803d, #14532d);
+            color: #fff;
+            transform: translateY(-1px);
+        }
+
+        .btn-aibat-outline {
+            background: #fff;
+            color: var(--brand-green-dark);
+            border: 1.5px solid var(--brand-green);
+            border-radius: 999px;
+            padding: 6px 16px;
+            font-weight: 700;
+            font-size: 0.81rem;
+            transition: all 0.15s;
+        }
+
+        .btn-aibat-outline:hover {
+            background: var(--brand-mint-soft);
+            color: var(--brand-green-deep);
+        }
+
+        /* Cards mềm mại, không góc cạnh thô */
+        .card-custom {
+            background: #ffffff;
+            border: 1px solid var(--brand-border);
+            border-radius: 16px;
+            box-shadow: 0 6px 22px rgba(21, 128, 61, 0.04);
+            margin-bottom: 16px;
+            overflow: hidden;
+        }
+
+        .card-header-clean {
+            padding: 13px 18px;
+            border-bottom: 1px solid #edf7f0;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: #ffffff;
+        }
+
+        .card-header-clean h6 {
+            margin: 0;
+            font-weight: 800;
+            font-size: 0.93rem;
+            color: var(--text-dark);
+        }
+
+        .card-body-clean {
+            padding: 16px 18px;
+        }
+
+        /* Hero Banner kiểu AIBAT trên Dashboard */
+        .aibat-hero-strip {
+            background: linear-gradient(135deg, #e6f9ed 0%, #ffffff 65%, #dcfce7 100%);
+            border: 1px solid #bbf7d0;
+            border-radius: 18px;
+            padding: 16px 20px;
+            margin-bottom: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+
+        /* 4 Thẻ KPI chuẩn AIBAT */
+        .metric-card {
+            background: #ffffff;
+            border: 1px solid var(--brand-border);
+            border-radius: 16px;
+            padding: 15px 18px;
+            box-shadow: 0 4px 16px rgba(21, 128, 61, 0.04);
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .metric-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 4px;
+            height: 100%;
+            background: var(--brand-green);
+        }
+
+        .metric-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 6px;
+        }
+
+        .metric-label {
+            font-size: 0.75rem;
+            font-weight: 700;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+        }
+
+        .metric-icon-box {
+            width: 36px;
+            height: 36px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1rem;
+        }
+
+        .icon-green {
+            background: #dcfce7;
+            color: #15803d;
+        }
+
+        .icon-emerald {
+            background: #d1fae5;
+            color: #047857;
+        }
+
+        .icon-amber {
+            background: #fef3c7;
+            color: #b45309;
+        }
+
+        .icon-teal {
+            background: #ccfbf1;
+            color: #0f766e;
+        }
+
+        .metric-value {
+            font-size: 1.42rem;
+            font-weight: 800;
+            color: var(--text-dark);
+            line-height: 1.2;
+            margin-bottom: 4px;
+        }
+
+        .metric-desc {
+            font-size: 0.74rem;
+            color: var(--text-muted);
+            margin: 0;
+        }
+
+        /* ============================================================
+           BẢNG DỮ LIỆU KHÔNG BAO GIỜ KÉO NGANG (NO HORIZONTAL SCROLL)
+           ============================================================ */
+        .table-no-hscroll {
+            width: 100%;
+            overflow-x: hidden !important;
+        }
+
+        .table-fixed-clean {
+            width: 100%;
+            table-layout: fixed;
+            margin-bottom: 0;
+        }
+
+        .table thead th {
+            background-color: #f4fbf7;
+            color: #1e3a2f;
+            font-weight: 700;
+            font-size: 0.74rem;
+            text-transform: uppercase;
+            letter-spacing: 0.3px;
+            border-bottom: 1px solid var(--brand-border);
+            padding: 9px 10px;
+            position: sticky;
+            top: 0;
+            z-index: 2;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .table tbody td {
+            padding: 8px 10px;
+            vertical-align: middle;
+            border-bottom: 1px solid #f0f7f2;
+            font-size: 0.82rem;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .table-compact tbody td {
+            padding: 6px 9px !important;
+            font-size: 0.81rem !important;
+            line-height: 1.3;
+        }
+
+        .table-hover tbody tr:hover {
+            background-color: #f0fdf4;
+        }
+
+        .order-row-selected {
+            background-color: #dcfce7 !important;
+        }
+
+        /* Ô Xác Nhận Riêng C1 (1-Click Confirm Pill) */
+        .btn-c1-confirm {
+            background: linear-gradient(135deg, #16a34a, #15803d);
+            color: #fff;
+            border: none;
+            border-radius: 999px;
+            padding: 4px 12px;
+            font-size: 0.75rem;
+            font-weight: 700;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            cursor: pointer;
+            transition: all 0.15s;
+            box-shadow: 0 2px 6px rgba(22, 163, 74, 0.25);
+        }
+
+        .btn-c1-confirm:hover {
+            background: #14532d;
+            transform: scale(1.03);
+        }
+
+        .c1-confirmed-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            font-size: 0.74rem;
+            font-weight: 700;
+            color: #15803d;
+            background: #dcfce7;
+            border: 1px solid #86efac;
+            padding: 2px 10px;
+            border-radius: 999px;
+        }
+
+        /* Khung Chi Tiết Góc Nhỏ Bên Phải (Right Corner Detail Inspector) */
+        .right-detail-corner {
+            position: sticky;
+            top: 76px;
+            background: #ffffff;
+            border: 1.5px solid #bbf7d0;
+            border-radius: 16px;
+            box-shadow: 0 8px 24px rgba(21, 128, 61, 0.08);
+            overflow: hidden;
+        }
+
+        .right-detail-header {
+            background: linear-gradient(135deg, #15803d, #064e3b);
+            color: #fff;
+            padding: 12px 16px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .detail-triplet-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            padding: 12px;
+            background: #f0fdf4;
+            border-bottom: 1px solid #d1fae5;
+        }
+
+        .detail-triplet-box {
+            background: #ffffff;
+            border: 1px solid #bbf7d0;
+            border-radius: 10px;
+            padding: 8px 6px;
+            text-align: center;
+        }
+
+        .detail-triplet-label {
+            font-size: 0.66rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            color: #64748b;
+            display: block;
+            margin-bottom: 2px;
+        }
+
+        .detail-triplet-val {
+            font-size: 0.82rem;
+            font-weight: 800;
+            color: var(--text-dark);
+            display: block;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .product-thumbnail {
+            width: 38px;
+            height: 38px;
+            object-fit: contain;
+            border-radius: 8px;
+            background: #fff;
+            border: 1px solid var(--brand-border);
+            padding: 2px;
+            flex-shrink: 0;
+        }
+
+        /* Filter Chips Bo Tròn Kiểu AIBAT */
+        .filter-tag {
+            font-size: 0.76rem;
+            font-weight: 700;
+            padding: 5px 13px;
+            border-radius: 999px;
+            background: #ffffff;
+            color: #334155;
+            border: 1px solid var(--brand-border);
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+
+        .filter-tag:hover,
+        .filter-tag.active {
+            background: var(--brand-green);
+            color: #ffffff;
+            border-color: var(--brand-green);
+            box-shadow: 0 2px 8px rgba(22, 163, 74, 0.2);
+        }
+
+        /* Notification Dropdown & Toast */
+        .notif-dropdown {
+            width: 340px;
+            max-height: 400px;
+            overflow-y: auto;
+            padding: 0;
+            border-radius: 14px;
+            box-shadow: 0 10px 25px rgba(21, 128, 61, 0.15);
+            border: 1px solid #bbf7d0;
+        }
+
+        .notif-item {
+            padding: 10px 14px;
+            border-bottom: 1px solid #f1f5f9;
+            font-size: 0.8rem;
+        }
+
+        .notif-item.unread {
+            background: #f0fdf4;
+        }
+
+        #toastContainer {
+            position: fixed;
+            top: 16px;
+            right: 16px;
+            z-index: 1090;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            max-width: 360px;
+        }
+
+        .custom-toast {
+            background: #064e3b;
+            color: #fff;
+            padding: 12px 16px;
+            border-radius: 12px;
+            box-shadow: 0 8px 20px rgba(6, 78, 59, 0.25);
+            border-left: 4px solid #22c55e;
+            font-size: 0.82rem;
+            animation: slideInRight 0.25s ease-out;
+        }
+
+        @keyframes slideInRight {
+            from {
+                transform: translateX(100%);
+                opacity: 0;
+            }
+
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+
+        /* Màn hình đăng nhập phong cách AIBAT Mint */
+        #adminLoginOverlay {
+            position: fixed;
+            inset: 0;
+            background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);
+            z-index: 9999;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .login-box {
+            width: 400px;
+            background: #fff;
+            border-radius: 20px;
+            padding: 34px 30px;
+            border: 1px solid #bbf7d0;
+            box-shadow: 0 16px 40px rgba(21, 128, 61, 0.12);
+        }
+
+        /* ============================================================
+           GIAO DIỆN THỐNG KÊ CHUẨN ẢNH MẪU 1 & 2 (MATRIX + CHART CẠNH NHAU)
+           ============================================================ */
+        .stat-filter-bar {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 14px;
+            padding: 14px 16px;
+        }
+
+        .seg-pill-group {
+            display: inline-flex;
+            background: #f1f5f9;
+            padding: 4px;
+            border-radius: 10px;
+            gap: 3px;
+        }
+
+        .seg-pill-btn {
+            border: none;
+            background: transparent;
+            color: #475569;
+            font-weight: 700;
+            font-size: 0.8rem;
+            padding: 5px 14px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+
+        .seg-pill-btn.active {
+            background: #ffffff;
+            color: #0f291e;
+            box-shadow: 0 2px 6px rgba(15, 41, 30, 0.08);
+        }
+
+        .stat-dim-pill {
+            background: #f8fafc;
+            border: 1px solid #cbd5e1;
+            color: #475569;
+            transition: all 0.15s;
+        }
+
+        .stat-dim-pill:hover {
+            background: #ecfdf5;
+            border-color: #86efac;
+            color: #15803d;
+        }
+
+        .stat-dim-pill.active {
+            background: #15803d;
+            border-color: #15803d;
+            color: #ffffff;
+            box-shadow: 0 3px 10px rgba(21, 128, 61, 0.2);
+        }
+
+        .matrix-table-wrap {
+            border: 1px solid #cbd5e1;
+            border-radius: 10px;
+            overflow: hidden;
+            background: #ffffff;
+        }
+
+        .matrix-table-pro {
+            width: 100%;
+            table-layout: fixed;
+            margin-bottom: 0;
+            border-collapse: collapse;
+        }
+
+        .matrix-table-pro thead tr:first-child th {
+            background: #143d6b !important;
+            color: #ffffff !important;
+            font-weight: 700;
+            font-size: 0.8rem;
+            text-transform: none;
+            letter-spacing: 0;
+            padding: 9px 10px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+        }
+
+        .matrix-table-pro thead tr:nth-child(2) th {
+            background: #1d4ed8 !important;
+            color: #ffffff !important;
+            font-weight: 700;
+            font-size: 0.76rem;
+            text-transform: none;
+            letter-spacing: 0;
+            padding: 7px 9px;
+            border-bottom: none;
+        }
+
+        .matrix-table-pro tbody tr:nth-child(even) {
+            background: #f8fafc;
+        }
+
+        .matrix-table-pro tbody tr.matrix-row-focused {
+            background: #eff6ff !important;
+            box-shadow: inset 3px 0 0 #1d4ed8;
+        }
+
+        .matrix-table-pro tbody td {
+            padding: 8px 9px;
+            font-size: 0.8rem;
+            border-bottom: 1px solid #e2e8f0;
+        }
+
+        .matrix-table-pro tfoot td {
+            background: #e8f0fe !important;
+            color: #0f291e;
+            font-weight: 800;
+            font-size: 0.81rem;
+            padding: 9px 9px;
+            border-top: 2px solid #93c5fd;
+        }
+
+        .btn-row-chart-link {
+            color: #16a34a;
+            font-weight: 700;
+            text-decoration: none;
+            cursor: pointer;
+            font-size: 0.7rem;
+        }
+
+        .btn-row-chart-link:hover {
+            text-decoration: underline;
+            color: #15803d;
+        }
+
+        .kpi-pastel-blue {
+            background: #eff6ff;
+            border: 1px solid #dbeafe;
+            border-radius: 12px;
+            padding: 10px 14px;
+        }
+
+        .kpi-pastel-rose {
+            background: #fef2f2;
+            border: 1px solid #fee2e2;
+            border-radius: 12px;
+            padding: 10px 14px;
+        }
+
+        .quarter-legend-grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 10px;
+            margin-top: 12px;
+            padding-top: 10px;
+            border-top: 1px solid #e2e8f0;
+        }
+
+        @media (max-width: 768px) {
+            .quarter-legend-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+
+        .ql-col-title {
+            font-size: 0.74rem;
+            font-weight: 800;
+            color: #0f291e;
+            margin-bottom: 5px;
+        }
+
+        .ql-item {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 0.69rem;
+            color: #475569;
+            margin-bottom: 3px;
+            overflow: hidden;
+        }
+
+        .ql-swatch {
+            width: 8px;
+            height: 8px;
+            border-radius: 2px;
+            flex-shrink: 0;
+        }
+
+        /* ============================================================
+           GIAO DIỆN QUẢN LÝ HÓA ĐƠN MASTER-DETAIL KIỂU ẢNH MẪU 3
+           ============================================================ */
+        .sz-filter-card {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 16px;
+            padding: 14px 18px;
+            margin-bottom: 14px;
+            box-shadow: 0 4px 16px rgba(15, 41, 30, 0.04);
+        }
+
+        .sz-order-shell {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 16px;
+            box-shadow: 0 6px 22px rgba(15, 41, 30, 0.05);
+            display: grid;
+            grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr);
+            overflow: hidden;
+        }
+
+        @media (max-width: 992px) {
+            .sz-order-shell {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .sz-order-left {
+            border-right: 1px solid #e2e8f0;
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+        }
+
+        .sz-order-table {
+            width: 100%;
+            table-layout: fixed;
+            border-collapse: separate;
+            border-spacing: 0 4px;
+            padding: 0 12px;
+        }
+
+        .sz-order-table thead th {
+            background: #f8fafc !important;
+            color: #64748b !important;
+            font-size: 0.72rem;
+            font-weight: 800;
+            letter-spacing: 0.4px;
+            padding: 10px 10px;
+            border-bottom: 1px solid #e2e8f0;
+        }
+
+        .sz-order-table tbody tr {
+            cursor: pointer;
+            transition: background 0.14s;
+        }
+
+        .sz-order-table tbody tr:hover td {
+            background: #f0fdf4;
+        }
+
+        .sz-order-table tbody td {
+            padding: 11px 10px !important;
+            border-top: 1px solid #f1f5f9;
+            border-bottom: 1px solid #f1f5f9;
+            background: #ffffff;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .sz-order-table tbody tr.sz-row-active td {
+            border-top: 1.8px solid #0f291e !important;
+            border-bottom: 1.8px solid #0f291e !important;
+            background: #ffffff !important;
+        }
+
+        .sz-order-table tbody tr.sz-row-active td:first-child {
+            border-left: 1.8px solid #0f291e !important;
+            border-radius: 8px 0 0 8px;
+        }
+
+        .sz-order-table tbody tr.sz-row-active td:last-child {
+            border-right: 1.8px solid #0f291e !important;
+            border-radius: 0 8px 8px 0;
+        }
+
+        .sz-order-right {
+            background: #ffffff;
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+        }
+
+        .sz-detail-item-card {
+            background: #f8fafc;
+            border: 1px solid #eef2f6;
+            border-radius: 10px;
+            padding: 10px 12px;
+            margin-bottom: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .sz-kv-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 12px;
+            padding: 6px 0;
+            border-bottom: 1px dashed #f1f5f9;
+            font-size: 0.81rem;
+        }
+
+        .sz-kv-label {
+            color: #64748b;
+            flex-shrink: 0;
+        }
+
+        .sz-kv-val {
+            color: #0f291e;
+            font-weight: 700;
+            text-align: right;
+            word-break: break-word;
+        }
+
+        .sz-pagination {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 12px;
+            border-top: 1px solid #f1f5f9;
+            margin-top: auto;
+        }
+
+        .sz-page-btn {
+            min-width: 32px;
+            height: 32px;
+            border-radius: 8px;
+            border: 1px solid #e2e8f0;
+            background: #ffffff;
+            color: #334155;
+            font-weight: 700;
+            font-size: 0.8rem;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .sz-page-btn.active {
+            background: #15803d;
+            border-color: #15803d;
+            color: #ffffff;
+        }

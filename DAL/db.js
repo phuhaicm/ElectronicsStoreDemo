@@ -109,9 +109,26 @@ db.serialize(() => {
         UNIQUE(user_id, product_id)
     )`);
 
-    // [SCHEMA-09] Quản lý chương trình khuyến mãi / Voucher (promotions) - Hỗ trợ 3 loại khuyến mãi
+    // [SCHEMA-08B] Quản lý Chương trình Khuyến mãi Lớn (promotion_campaigns - Master cấp 1)
+    // Quan hệ 1-N: 1 Chương trình khuyến mãi lớn chứa nhiều Mã khuyến mãi (promotions) chia theo 3 kiểu rõ ràng
+    db.run(`CREATE TABLE IF NOT EXISTS promotion_campaigns (
+        campaign_id INTEGER PRIMARY KEY AUTOINCREMENT,
+        campaign_code TEXT UNIQUE NOT NULL,
+        campaign_name TEXT NOT NULL,
+        start_date TEXT NOT NULL,
+        end_date TEXT NOT NULL,
+        status TEXT DEFAULT 'Đang diễn ra',
+        description TEXT DEFAULT ''
+    )`);
+
+    // [SCHEMA-09] Quản lý các Mã khuyến mãi / Voucher (promotions - Thuộc 1 Chương trình khuyến mãi)
+    // Phân chia rõ 3 kiểu khuyến mãi trong từng chương trình:
+    //   1. ORDER_TOTAL  : Khuyến mãi theo Tổng tiền đơn hàng
+    //   2. PRODUCT      : Khuyến mãi theo Sản phẩm / Danh mục (kèm bảng con promotion_details)
+    //   3. COMBO_QTY / NO_CONDITION : Khuyến mãi Mua gộp Combo số lượng / Toàn sàn
     db.run(`CREATE TABLE IF NOT EXISTS promotions (
         promo_code TEXT PRIMARY KEY,
+        campaign_id INTEGER DEFAULT 1,
         discount_percent INTEGER NOT NULL,
         description TEXT NOT NULL,
         min_order_value REAL DEFAULT 0,
@@ -119,8 +136,10 @@ db.serialize(() => {
         promo_type TEXT DEFAULT 'NO_CONDITION',
         target_category TEXT DEFAULT '',
         target_product_id INTEGER DEFAULT 0,
-        target_product_name TEXT DEFAULT ''
+        target_product_name TEXT DEFAULT '',
+        FOREIGN KEY (campaign_id) REFERENCES promotion_campaigns(campaign_id)
     )`);
+    db.run(`ALTER TABLE promotions ADD COLUMN campaign_id INTEGER DEFAULT 1`, () => {});
     db.run(`ALTER TABLE promotions ADD COLUMN min_order_value REAL DEFAULT 0`, () => {});
     db.run(`ALTER TABLE promotions ADD COLUMN condition_type TEXT DEFAULT 'NONE'`, () => {});
     db.run(`ALTER TABLE promotions ADD COLUMN min_qty INTEGER DEFAULT 1`, () => {});
@@ -517,28 +536,49 @@ db.serialize(() => {
     // Đồng bộ khóa ngoại supplier_id cho bảng products (Không lủng CSDL)
     db.run(`UPDATE products SET supplier_id = COALESCE((SELECT s.supplier_id FROM suppliers s WHERE s.supplier_name = products.supplier_name LIMIT 1), 1)`);
 
-    // 7. Voucher khuyến mãi đầy đủ 4 loại: Toàn sàn (NO_CONDITION), Tổng tiền đơn (ORDER_TOTAL), Theo sản phẩm (PRODUCT), Mua nhiều giảm sâu (COMBO_QTY) + Bảng chi tiết promotion_details
-    db.run(`DELETE FROM promotions WHERE promo_code = 'TECH15'`);
-    const promoSeeds = [
-        ['FREESHIP5', 5, 'Giảm ngay 5% trợ giá giao hàng toàn quốc, áp dụng mọi đơn', 0, 1, 'NONE', 'NO_CONDITION', '', 0, 'Toàn bộ sản phẩm'],
-        ['SALE10', 10, 'Giảm trực tiếp 10% không điều kiện cho mọi đơn hàng', 0, 1, 'NONE', 'NO_CONDITION', '', 0, 'Toàn bộ sản phẩm'],
-        ['DON15TR', 15, 'Giảm 15% cho đơn hàng có tổng tiền từ 15.000.000 ₫', 15000000, 1, 'MIN_ORDER', 'ORDER_TOTAL', '', 0, 'Đơn từ 15 triệu'],
-        ['SGU20', 20, 'Ưu đãi sinh viên giảm 20% cho đơn từ 20.000.000 ₫', 20000000, 1, 'MIN_ORDER', 'ORDER_TOTAL', '', 0, 'Đơn từ 20 triệu'],
-        ['VIP25', 25, 'Đặc quyền VIP giảm 25% cho đơn tổng tiền từ 50.000.000 ₫', 50000000, 1, 'MIN_ORDER', 'ORDER_TOTAL', '', 0, 'Đơn từ 50 triệu'],
-        ['PHONE15', 15, 'Giảm ngay 15% áp dụng riêng cho dòng sản phẩm Smartphone', 0, 1, 'PRODUCT', 'PRODUCT', 'Smartphone', 0, 'Danh mục Smartphone'],
-        ['LAPTOP12', 12, 'Giảm ngay 12% áp dụng riêng cho dòng sản phẩm Laptop', 0, 1, 'PRODUCT', 'PRODUCT', 'Laptop', 0, 'Danh mục Laptop'],
-        ['PHUKIEN20', 20, 'Giảm sốc 20% áp dụng riêng cho dòng Phụ kiện công nghệ', 0, 1, 'PRODUCT', 'PRODUCT', 'Phụ kiện', 0, 'Danh mục Phụ kiện'],
-        ['COMBO2SP', 12, 'Mua gộp từ 2 sản phẩm trở lên giảm ngay 12% toàn đơn', 0, 2, 'COMBO_QTY', 'COMBO_QTY', '', 0, 'Mua từ 2 sản phẩm'],
-        ['COMBO3SP', 18, 'Mua gộp từ 3 sản phẩm trở lên giảm sâu 18% toàn đơn', 0, 3, 'COMBO_QTY', 'COMBO_QTY', '', 0, 'Mua từ 3 sản phẩm']
-    ];
-    for (const p of promoSeeds) {
-        db.run(
-            `INSERT OR REPLACE INTO promotions
-             (promo_code, discount_percent, description, min_order_value, min_qty, condition_type, promo_type, target_category, target_product_id, target_product_name)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            p
-        );
-    }
+    // 7. Seed CHUẨN 1 CHƯƠNG TRÌNH KHUYẾN MÃI LỚN MẶC ĐỊNH (CTKM-2026-DMV) GỒM ĐỦ 3 KIỂU KHUYẾN MÃI
+    // Dọn dẹp các chương trình mẫu cũ dư thừa (nếu có) để mặc định hệ thống chỉ có đúng 1 Chương trình chuẩn gọn gàng, kiểm soát chặt
+    db.run(`DELETE FROM promotion_campaigns WHERE campaign_code IN ('CTKM-2026-SALE', 'CTKM-2026-VIP', 'CTKM-2027-TET')`);
+    db.run(`DELETE FROM promotions WHERE promo_code IN ('TECH15', 'FREESHIP5', 'SGU20', 'LAPTOP12', 'COMBO3SP')`);
+
+    db.get("SELECT COUNT(*) as cnt FROM promotion_campaigns", (eCp, rCp) => {
+        if (rCp && rCp.cnt === 0) {
+            db.run(
+                `INSERT INTO promotion_campaigns (campaign_id, campaign_code, campaign_name, start_date, end_date, status, description)
+                 VALUES (1, 'CTKM-2026-DMV', 'Chương Trình Siêu Ưu Đãi Điện Máy Việt 2026', '2026-01-01', '2026-12-31', 'Đang diễn ra',
+                         'Chương trình khuyến mãi chuẩn duy nhất của hệ thống, quản lý tập trung đủ 3 kiểu khuyến mãi: Theo Tổng tiền đơn hàng, Theo Sản phẩm/Danh mục và Mua gộp Combo / Toàn sàn.')`
+            );
+        }
+    });
+
+    // Chỉ seed 6 mã mẫu (mỗi kiểu 2 mã gọn gàng thuộc Chương trình CTKM-2026-DMV) khi bảng promotions đang trống hoặc vừa dọn dẹp
+    db.get("SELECT COUNT(*) as cnt FROM promotions", (ePr, rPr) => {
+        if (rPr && rPr.cnt === 0) {
+            const promoSeeds = [
+                // Kiểu 1: Khuyến mãi theo Tổng tiền đơn hàng (ORDER_TOTAL)
+                ['DON15TR',   1, 15, 'Giảm 15% cho đơn hàng có tổng tiền từ 15.000.000 ₫', 15000000, 1, 'MIN_ORDER', 'ORDER_TOTAL', '', 0, 'Đơn từ 15 triệu'],
+                ['VIP25',     1, 25, 'Đặc quyền VIP giảm 25% cho đơn hàng từ 50.000.000 ₫', 50000000, 1, 'MIN_ORDER', 'ORDER_TOTAL', '', 0, 'Đơn từ 50 triệu'],
+                // Kiểu 2: Khuyến mãi theo Sản phẩm / Danh mục (PRODUCT)
+                ['PHONE15',   1, 15, 'Giảm ngay 15% áp dụng riêng cho dòng sản phẩm Smartphone', 0, 1, 'PRODUCT', 'PRODUCT', 'Smartphone', 0, 'Danh mục Smartphone'],
+                ['PHUKIEN20', 1, 20, 'Giảm sốc 20% áp dụng riêng cho dòng Phụ kiện công nghệ', 0, 1, 'PRODUCT', 'PRODUCT', 'Phụ kiện', 0, 'Danh mục Phụ kiện'],
+                // Kiểu 3: Khuyến mãi Mua gộp Combo / Toàn sàn (COMBO_QTY & NO_CONDITION)
+                ['COMBO2SP',  1, 12, 'Mua gộp từ 2 sản phẩm trở lên giảm ngay 12% toàn đơn', 0, 2, 'COMBO_QTY', 'COMBO_QTY', '', 0, 'Mua từ 2 sản phẩm'],
+                ['SALE10',    1, 10, 'Giảm trực tiếp 10% không điều kiện cho mọi đơn hàng', 0, 1, 'NONE', 'NO_CONDITION', '', 0, 'Toàn bộ sản phẩm']
+            ];
+            for (const p of promoSeeds) {
+                db.run(
+                    `INSERT OR IGNORE INTO promotions
+                     (promo_code, campaign_id, discount_percent, description, min_order_value, min_qty, condition_type, promo_type, target_category, target_product_id, target_product_name)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                    p
+                );
+            }
+        } else {
+            // Đảm bảo các mã hiện có không bị mồ côi campaign_id sau khi dọn chương trình cũ
+            db.run(`UPDATE promotions SET campaign_id = COALESCE((SELECT campaign_id FROM promotion_campaigns ORDER BY campaign_id ASC LIMIT 1), 1)
+                    WHERE campaign_id NOT IN (SELECT campaign_id FROM promotion_campaigns)`);
+        }
+    });
 
     // Seed dữ liệu SubForm promotion_details (Chi tiết khuyến mãi theo từng sản phẩm)
     db.get("SELECT COUNT(*) as cnt FROM promotion_details", (ePd, rPd) => {
@@ -666,7 +706,15 @@ db.serialize(() => {
         ['HD-2614', 2, 4, 'Lê Nguyễn Phú Hải', '273 An Dương Vương, Quận 5, TP.HCM', 'iPad Pro M4 11 inch WiFi 256GB (x1), Laptop ASUS ROG Strix G16 RTX 4060 (x1)', 59480000, 11896000, 47584000, 'VNPay QR', 'Hoàn thành', 'SGU20', '2026-07-28 16:10:00'],
         ['HD-2615', 3, 3, 'Nguyễn Văn An', '45 Lê Lợi, Quận 1, TP.HCM', 'Laptop Dell XPS 13 9340 Core Ultra 7 (x1), Màn hình ASUS TUF Gaming 27 inch 2K (x2), Ổ cứng SSD Samsung 990 PRO 1TB NVMe (x3)', 59120000, 5912000, 53208000, 'Chuyển khoản Ngân hàng', 'Hoàn thành', 'SALE10', '2026-09-05 11:30:00'],
         ['HD-2616', 5, 5, 'Phạm Gia Huy', '120 Phố Huế, Quận Hai Bà Trưng, Hà Nội', 'iPhone 15 128GB Chính Hãng VN/A (x1), Samsung Galaxy Tab S9 FE 5G (x2), Loa Bluetooth Sony ULT Field 5 (x1)', 45760000, 4576000, 41184000, 'Ví MoMo', 'Hoàn thành', 'SALE10', '2026-10-12 10:05:00'],
-        ['HD-2617', 6, 4, 'Võ Hoàng Yến', '102 Điện Biên Phủ, Quận Thanh Khê, Đà Nẵng', 'Màn hình ASUS TUF Gaming 27 inch 2K (x1), Ổ cứng SSD Samsung 990 PRO 1TB NVMe (x2), Loa Bluetooth Sony ULT Field 5 (x1)', 17080000, 854000, 16226000, 'Thanh toán khi nhận hàng (COD)', 'Chờ xác nhận', 'FREESHIP5', '2026-11-20 14:45:00']
+        ['HD-2617', 6, 4, 'Võ Hoàng Yến', '102 Điện Biên Phủ, Quận Thanh Khê, Đà Nẵng', 'Màn hình ASUS TUF Gaming 27 inch 2K (x1), Ổ cứng SSD Samsung 990 PRO 1TB NVMe (x2), Loa Bluetooth Sony ULT Field 5 (x1)', 17080000, 854000, 16226000, 'Thanh toán khi nhận hàng (COD)', 'Chờ xác nhận', 'FREESHIP5', '2026-11-20 14:45:00'],
+        // Bổ sung đơn hàng cuối năm 2026 ĐA TRẠNG THÁI (Chờ xác nhận, Đã xác nhận, Đang giao hàng, Đã hủy) để hiển thị đầy đủ trên trang 1
+        ['HD-2620', 2, 3, 'Lê Nguyễn Phú Hải', '273 An Dương Vương, Quận 5, TP.HCM', 'iPhone 16 Pro Max 256GB (x1), Tai nghe Bluetooth AirPods Pro 2 (x1)', 38480000, 5772000, 32708000, 'VNPay QR', 'Chờ xác nhận', 'DON15TR', '2026-12-08 10:15:00'],
+        ['HD-2621', 4, 4, 'Trần Thị Bình', '88 Cầu Giấy, Quận Cầu Giấy, Hà Nội', 'Samsung Galaxy S24 Ultra (x1)', 27990000, 4198500, 23791500, 'Ví MoMo', 'Chờ xác nhận', 'PHONE15', '2026-12-08 09:05:00'],
+        ['HD-2622', 3, 5, 'Nguyễn Văn An', '45 Lê Lợi, Quận 1, TP.HCM', 'MacBook Air M3 13 inch (x1), Chuột Gaming Logitech G502 (x1)', 27790000, 3334800, 24455200, 'Chuyển khoản Ngân hàng', 'Đã xác nhận', 'LAPTOP12', '2026-12-07 16:40:00'],
+        ['HD-2623', 5, 3, 'Phạm Gia Huy', '120 Phố Huế, Quận Hai Bà Trưng, Hà Nội', 'Laptop ASUS ROG Strix G16 RTX 4060 (x1)', 31990000, 6398000, 25592000, 'VNPay QR', 'Đang giao hàng', 'SGU20', '2026-12-06 14:20:00'],
+        ['HD-2624', 6, 4, 'Võ Hoàng Yến', '102 Điện Biên Phủ, Quận Thanh Khê, Đà Nẵng', 'iPad Pro M4 11 inch WiFi 256GB (x1), Loa Bluetooth Sony ULT Field 5 (x1)', 31780000, 3813600, 27966400, 'Thanh toán khi nhận hàng (COD)', 'Đang giao hàng', 'COMBO2SP', '2026-12-05 11:10:00'],
+        ['HD-2625', 3, 6, 'Nguyễn Văn An', '45 Lê Lợi, Quận 1, TP.HCM', 'Card đồ họa ASUS ROG RTX 4070 (x1)', 18500000, 1850000, 16650000, 'Thanh toán khi nhận hàng (COD)', 'Đã hủy', 'SALE10', '2026-12-04 15:30:00'],
+        ['HD-2626', 4, 5, 'Trần Thị Bình', '88 Cầu Giấy, Quận Cầu Giấy, Hà Nội', 'iPhone 15 128GB Chính Hãng VN/A (x1), Tai nghe Bluetooth AirPods Pro 2 (x1)', 24980000, 1249000, 23731000, 'Ví MoMo', 'Đã xác nhận', 'FREESHIP5', '2026-12-03 08:45:00']
     ];
     for (const eo of historicalAndExtraOrders) {
         db.run(

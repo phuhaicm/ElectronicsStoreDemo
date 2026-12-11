@@ -36,6 +36,7 @@ namespace DienMayVietApp
 
         private List<ProductModel> _cachedProducts = new();
         private List<CartItemModel> _cachedCart = new();
+        private List<CampaignModel> _cachedCampaigns = new();
         private List<PromotionModel> _cachedPromos = new();
         private List<AddressModel> _cachedAddresses = new();
         private List<OrderModel> _cachedOrders = new();
@@ -142,27 +143,45 @@ namespace DienMayVietApp
 
         private void ShowToast(string message, bool isError = false, bool showCartAction = false, int durationMs = 4200)
         {
+            if (TxtToastTitle != null)
+            {
+                TxtToastTitle.Text = isError ? "⚠️ Cảnh báo nghiệp vụ" : (showCartAction ? "🛒 Đã cập nhật Giỏ hàng!" : "🔔 Thông báo Điện Máy Việt");
+                TxtToastTitle.Foreground = new SolidColorBrush(isError ? Color.FromRgb(220, 38, 38) : Color.FromRgb(21, 128, 61));
+            }
             TxtToastMessage.Text = message;
             BtnToastGoCart.Visibility = showCartAction && !isError ? Visibility.Visible : Visibility.Collapsed;
 
-            Color baseColor = isError ? Color.FromRgb(185, 28, 28) : Color.FromRgb(6, 95, 70);
-            Color pulseColor = isError ? Color.FromRgb(239, 68, 68) : Color.FromRgb(22, 163, 74);
+            Color baseBorder = isError ? Color.FromRgb(220, 38, 38) : Color.FromRgb(22, 163, 74);
+            Color pulseBorder = isError ? Color.FromRgb(252, 165, 165) : Color.FromRgb(134, 239, 172);
+            Color baseBg = isError ? Color.FromRgb(254, 242, 242) : Color.FromRgb(255, 255, 255);
+            Color pulseBg = isError ? Color.FromRgb(254, 226, 226) : Color.FromRgb(236, 253, 245);
 
-            var bgBrush = new SolidColorBrush(baseColor);
+            var bgBrush = new SolidColorBrush(baseBg);
+            var borderBrush = new SolidColorBrush(baseBorder);
             ToastBanner.Background = bgBrush;
-            ToastBanner.BorderBrush = new SolidColorBrush(isError ? Color.FromRgb(252, 165, 165) : Color.FromRgb(74, 222, 128));
+            ToastBanner.BorderBrush = borderBrush;
+            ToastProgressBar.Foreground = new SolidColorBrush(baseBorder);
             ToastBanner.Visibility = Visibility.Visible;
 
-            // Hiệu ứng nhấp nháy nổi bật khi thêm giỏ hàng / đặt hàng
-            var blinkAnim = new ColorAnimation
+            // Hiệu ứng thẻ nổi nhấp nháy viền + nền góc phải giống y hệt Pulse Toast trên Web Mua Hàng
+            var blinkBg = new ColorAnimation
             {
-                From = baseColor,
-                To = pulseColor,
-                Duration = TimeSpan.FromMilliseconds(260),
+                From = pulseBg,
+                To = baseBg,
+                Duration = TimeSpan.FromMilliseconds(280),
                 AutoReverse = true,
-                RepeatBehavior = new RepeatBehavior(4)
+                RepeatBehavior = new RepeatBehavior(3)
             };
-            bgBrush.BeginAnimation(SolidColorBrush.ColorProperty, blinkAnim);
+            var blinkBorder = new ColorAnimation
+            {
+                From = baseBorder,
+                To = pulseBorder,
+                Duration = TimeSpan.FromMilliseconds(280),
+                AutoReverse = true,
+                RepeatBehavior = new RepeatBehavior(3)
+            };
+            bgBrush.BeginAnimation(SolidColorBrush.ColorProperty, blinkBg);
+            borderBrush.BeginAnimation(SolidColorBrush.ColorProperty, blinkBorder);
 
             // Tự động tắt theo thời gian + thanh đếm ngược (người dùng vẫn tắt tay bất cứ lúc nào)
             _toastTotalMs = Math.Max(1500, durationMs);
@@ -336,6 +355,7 @@ namespace DienMayVietApp
                 if (payload == null) return;
 
                 _cachedProducts = payload.products ?? new();
+                _cachedCampaigns = payload.campaigns ?? new();
                 _cachedPromos = payload.promotions ?? new();
                 _cachedAddresses = payload.addresses ?? new();
                 _cachedNotifs = payload.notifications ?? new();
@@ -501,13 +521,43 @@ namespace DienMayVietApp
         // ==============================================================================
         private void RenderVoucherStrip()
         {
+            if (TxtHeroCampName != null && TxtHeroCampSub != null)
+            {
+                if (_cachedCampaigns != null && _cachedCampaigns.Count > 0)
+                {
+                    var cp = _cachedCampaigns[0];
+                    TxtHeroCampName.Text = cp.campaign_name;
+                    TxtHeroCampSub.Text = $"{cp.campaign_code} ({cp.start_date} → {cp.end_date}) • {_cachedPromos.Count} mã ưu đãi";
+                }
+                else
+                {
+                    TxtHeroCampName.Text = "Chưa có chương trình khuyến mãi";
+                    TxtHeroCampSub.Text = "Admin hiện chưa mở chương trình khuyến mãi nào";
+                }
+            }
             VoucherStripPanel.Children.Clear();
+            if (_cachedPromos == null || _cachedPromos.Count == 0)
+            {
+                VoucherStripPanel.Children.Add(new TextBlock
+                {
+                    Text = "Hiện chưa có chương trình khuyến mãi nào đang diễn ra từ hệ thống Admin.",
+                    Foreground = Brushes.Gray,
+                    FontSize = 12,
+                    Margin = new Thickness(4, 8, 4, 8)
+                });
+                return;
+            }
             foreach (var pr in _cachedPromos)
             {
                 string pType = GetNormalizedPromoType(pr);
                 bool isOrderTotal = pType == "ORDER_TOTAL";
                 bool isProduct = pType == "PRODUCT";
                 bool isCombo = pType == "COMBO_QTY";
+
+                string typeGroupLabel = isOrderTotal
+                    ? "Kiểu 1: Tổng tiền đơn"
+                    : (isProduct ? "Kiểu 2: Sản phẩm / DM" : "Kiểu 3: Combo / Toàn sàn");
+                string campHeader = string.IsNullOrWhiteSpace(pr.campaign_code) ? typeGroupLabel : $"{pr.campaign_code} • {typeGroupLabel}";
 
                 Brush borderColor = isProduct
                     ? new SolidColorBrush(Color.FromRgb(147, 197, 253))
@@ -524,13 +574,13 @@ namespace DienMayVietApp
                 string badgeText = isProduct
                     ? (!string.IsNullOrWhiteSpace(pr.target_product_name) ? pr.target_product_name : pr.target_category)
                     : (isCombo ? $"Combo >= {Math.Max(2, pr.min_qty)} SP"
-                        : (isOrderTotal ? $"Đơn từ {pr.min_order_value / 1000000:0.#} triệu" : "Áp dụng mọi đơn"));
+                        : (isOrderTotal ? $"Đơn từ {pr.min_order_value / 1000000:0.#} triệu" : "Toàn sàn"));
 
                 var card = new Border
                 {
-                    Width = 248,
+                    Width = 262,
                     Margin = new Thickness(0, 0, 10, 0),
-                    Padding = new Thickness(12, 10, 12, 10),
+                    Padding = new Thickness(12, 9, 12, 9),
                     CornerRadius = new CornerRadius(12),
                     Background = pr.promo_code == _selectedVoucherCode ? MintSoftBrush : Brushes.White,
                     BorderBrush = pr.promo_code == _selectedVoucherCode ? GreenBrush : borderColor,
@@ -539,6 +589,15 @@ namespace DienMayVietApp
                 };
 
                 var stack = new StackPanel();
+                stack.Children.Add(new TextBlock
+                {
+                    Text = campHeader,
+                    FontSize = 10,
+                    FontWeight = FontWeights.SemiBold,
+                    Foreground = new SolidColorBrush(Color.FromRgb(100, 116, 139)),
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    Margin = new Thickness(0, 0, 0, 3)
+                });
                 var topGrid = new Grid { Margin = new Thickness(0, 0, 0, 4) };
                 topGrid.Children.Add(new TextBlock
                 {
@@ -1471,19 +1530,36 @@ namespace DienMayVietApp
                 _selectedVoucherCode = "";
             }
 
-            var voucherLabels = new List<string> { "-- Không áp dụng Voucher --" };
+            if (TxtCartCampaignBanner != null)
+            {
+                if (_cachedCampaigns != null && _cachedCampaigns.Count > 0)
+                {
+                    var cp = _cachedCampaigns[0];
+                    TxtCartCampaignBanner.Text = $"🎉 {cp.campaign_name} ({cp.campaign_code} • {cp.start_date} → {cp.end_date})";
+                }
+                else
+                {
+                    TxtCartCampaignBanner.Text = "Hiện chưa có chương trình khuyến mãi nào đang diễn ra.";
+                }
+            }
+
+            string campSuffix = (_cachedCampaigns != null && _cachedCampaigns.Count > 0) ? $" [{_cachedCampaigns[0].campaign_code}]" : "";
+            var voucherLabels = new List<string> { $"-- Không áp dụng Voucher{campSuffix} --" };
             int targetIdx = 0;
             for (int i = 0; i < _cachedPromos.Count; i++)
             {
                 var pr = _cachedPromos[i];
                 string pType = GetNormalizedPromoType(pr);
                 var ev = EvaluatePromoForItems(pr, selectedItems);
+                string groupPrefix = pType == "ORDER_TOTAL"
+                    ? "[Kiểu 1: Tổng tiền]"
+                    : (pType == "PRODUCT" ? "[Kiểu 2: Sản phẩm]" : "[Kiểu 3: Combo/Toàn sàn]");
                 string scopeTag = pType == "PRODUCT"
                     ? (!string.IsNullOrWhiteSpace(pr.target_product_name) ? pr.target_product_name : pr.target_category)
                     : (pType == "COMBO_QTY"
                         ? $"Combo >= {Math.Max(2, pr.min_qty)} SP"
-                        : (pType == "ORDER_TOTAL" ? $"Đơn từ {Vnd(pr.min_order_value)}" : "Áp dụng mọi đơn"));
-                string label = $"{pr.promo_code} (-{pr.discount_percent}%) • {scopeTag} ({(ev.ok ? "Đủ ĐK" : "Chưa đủ")})";
+                        : (pType == "ORDER_TOTAL" ? $"Đơn từ {Vnd(pr.min_order_value)}" : "Toàn sàn"));
+                string label = $"{groupPrefix} {pr.promo_code} (-{pr.discount_percent}%) • {scopeTag} {(ev.ok ? "✓" : "(Chưa đủ ĐK)")}";
                 voucherLabels.Add(label);
                 if (pr.promo_code == _selectedVoucherCode) targetIdx = i + 1;
             }
@@ -2074,13 +2150,14 @@ namespace DienMayVietApp
 <head>
 <meta charset='UTF-8'>
 <title>Hóa Đơn {o.invoice_code} - Điện Máy Việt</title>
-<script src='https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js'></script>
+<script src='https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'></script>
+<script src='https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'></script>
 <style>
   body {{ font-family: 'Segoe UI', Arial, sans-serif; background:#f2f9f5; padding:24px; color:#0f291e; }}
-  .sheet {{ max-width:760px; margin:0 auto; background:#fff; padding:28px; border-radius:12px; border:1px solid #bbf7d0; }}
-  .toolbar {{ max-width:760px; margin:0 auto 12px; display:flex; gap:10px; justify-content:flex-end; }}
+  .sheet {{ width:710px; margin:0 auto; background:#fff; padding:24px; border-radius:12px; border:1px solid #bbf7d0; box-sizing:border-box; }}
+  .toolbar {{ width:710px; margin:0 auto 12px; display:flex; gap:10px; justify-content:flex-end; }}
   .btn {{ padding:8px 16px; border-radius:99px; border:none; font-weight:bold; cursor:pointer; }}
-  @media print {{ .toolbar {{ display:none; }} body {{ background:#fff; padding:0; }} .sheet {{ border:none; }} }}
+  @media print {{ .toolbar {{ display:none; }} body {{ background:#fff; padding:0; }} .sheet {{ border:none; width:100%; }} }}
 </style>
 </head>
 <body>
@@ -2098,23 +2175,27 @@ namespace DienMayVietApp
     <tbody>{rowsSb}</tbody>
   </table>
   <div style='background:#f0fdf4;border:1px solid #86efac;border-radius:8px;padding:12px;margin-bottom:14px;'>
-    <div style='display:flex;justify-content:space-between;margin-bottom:4px;'><span>Cộng tổng tiền hàng:</span><b>{Vnd(o.total_amount)}</b></div>
-    <div style='display:flex;justify-content:space-between;margin-bottom:4px;color:#15803d;'><span>Trừ Voucher khuyến mãi {(string.IsNullOrEmpty(o.promo_code) ? "" : "(" + o.promo_code + ")")}:</span><b>-{Vnd(o.discount_amount)}</b></div>
-    <div style='display:flex;justify-content:space-between;border-top:1px solid #bbf7d0;padding-top:6px;font-size:17px;color:#dc2626;'><b>THỰC THU THANH TOÁN:</b><b>{Vnd(o.final_amount)}</b></div>
+    <div style='display:flex;justify-content:space-between;margin-bottom:4px;'><span>1. Tổng tiền ban đầu:</span><b>{Vnd(o.total_amount)}</b></div>
+    <div style='display:flex;justify-content:space-between;margin-bottom:4px;color:#15803d;'><span>2. Trừ Voucher khuyến mãi {(string.IsNullOrEmpty(o.promo_code) ? "" : "(" + o.promo_code + ")")}:</span><b>-{Vnd(o.discount_amount)}</b></div>
+    <div style='display:flex;justify-content:space-between;border-top:1px solid #bbf7d0;padding-top:6px;font-size:17px;color:#dc2626;'><b>3. THỰC PHẢI TRẢ:</b><b>{Vnd(o.final_amount)}</b></div>
   </div>
   <div style='margin-bottom:5px;'><b>Khách hàng:</b> {System.Net.WebUtility.HtmlEncode(o.customer_name)}</div>
   <div style='margin-bottom:5px;'><b>Địa chỉ nhận hàng:</b> {System.Net.WebUtility.HtmlEncode(o.shipping_address)}</div>
   <div><b>Thanh toán:</b> {System.Net.WebUtility.HtmlEncode(o.payment_method)} | <b>Trạng thái:</b> {System.Net.WebUtility.HtmlEncode(o.status)}</div>
 </div>
 <script>
-function savePdf() {{
-  window.scrollTo(0, 0);
+async function savePdf() {{
   const el = document.getElementById('invoiceSheet');
-  if (typeof html2pdf !== 'undefined') {{
-    html2pdf().set({{ margin: [8,8,8,8], filename: 'HoaDon_{o.invoice_code}_DienMayViet.pdf', image: {{ type: 'jpeg', quality: 0.98 }}, html2canvas: {{ scale: 2, useCORS: true, backgroundColor: '#ffffff', scrollX: 0, scrollY: 0, windowWidth: 794 }}, jsPDF: {{ unit: 'mm', format: 'a4', orientation: 'portrait' }} }}).from(el).save();
+  if (typeof html2canvas !== 'undefined' && window.jspdf && window.jspdf.jsPDF) {{
+    const canvas = await html2canvas(el, {{ scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false }});
+    const pdf = new window.jspdf.jsPDF({{ orientation: 'portrait', unit: 'mm', format: 'a4' }});
+    const imgW = 190;
+    const imgH = (canvas.height * imgW) / canvas.width;
+    pdf.addImage(canvas.toDataURL('image/jpeg', 0.98), 'JPEG', 10, 10, imgW, imgH);
+    pdf.save('HoaDon_{o.invoice_code}_DienMayViet.pdf');
   }} else {{ window.print(); }}
 }}
-window.onload = () => setTimeout(savePdf, 400);
+window.onload = () => setTimeout(savePdf, 350);
 </script>
 </body>
 </html>";

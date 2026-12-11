@@ -1,4 +1,5 @@
-const { spawn, exec } = require('child_process');
+const { spawn, exec, execSync } = require('child_process');
+const fs = require('fs');
 const path = require('path');
 const http = require('http');
 
@@ -38,6 +39,17 @@ async function main() {
     }
 
     if (mode === 'all' || mode === 'desktop') {
+        try {
+            const xamlTime = fs.statSync(path.join(__dirname, 'CustomerDesktopApp', 'MainWindow.xaml')).mtimeMs;
+            const csTime = fs.statSync(path.join(__dirname, 'CustomerDesktopApp', 'MainWindow.xaml.cs')).mtimeMs;
+            const exeTime = fs.existsSync(exePath) ? fs.statSync(exePath).mtimeMs : 0;
+            if (Math.max(xamlTime, csTime) > exeTime) {
+                console.log('🔨 Phát hiện giao diện App Desktop mới cập nhật — Đang tự động build lại DienMayVietApp.exe...');
+                execSync('dotnet build CustomerDesktopApp/DienMayVietApp.csproj -c Release -o CustomerDesktopApp/bin/Release', { cwd: __dirname, stdio: 'inherit' });
+            }
+        } catch (e) {
+            console.warn('⚠️ Không thể tự động ghi đè DienMayVietApp.exe (hãy đóng cửa sổ App cũ đang mở rồi chạy lại):', e.message);
+        }
         console.log('📱 Đang mở Ứng Dụng Khách Hàng Native WPF (DienMayVietApp.exe)...');
         spawn(exePath, [], { detached: true, stdio: 'ignore' }).unref();
     }

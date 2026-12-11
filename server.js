@@ -49,6 +49,11 @@ app.delete('/api/admin/employees/:id', (req, res) => storeController.adminDelete
 app.post('/api/admin/suppliers', (req, res) => storeController.adminAddSupplier(req, res));
 app.delete('/api/admin/suppliers/:id', (req, res) => storeController.adminDeleteSupplier(req, res));
 
+app.post('/api/admin/campaigns', (req, res) => storeController.adminSaveCampaign(req, res));
+app.delete('/api/admin/campaigns/:id', (req, res) => storeController.adminDeleteCampaign(req, res));
+app.get('/api/admin/stats/sql', (req, res) => storeController.adminGetSqlStats(req, res));
+app.get('/api/admin/search/sql', (req, res) => storeController.adminSqlSearch(req, res));
+
 app.post('/api/admin/promotions', (req, res) => storeController.adminAddPromo(req, res));
 app.delete('/api/admin/promotions/:code', (req, res) => storeController.adminDeletePromotion(req, res));
 app.post('/api/admin/promotion-details', (req, res) => storeController.adminAddPromoDetail(req, res));

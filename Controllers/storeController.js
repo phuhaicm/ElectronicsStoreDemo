@@ -177,6 +177,50 @@ class StoreController {
         }
     }
 
+    /** [CTRL-CAMPAIGN-01] Lưu (Thêm/Sửa) Chương trình Khuyến mãi Lớn */
+    async adminSaveCampaign(req, res) {
+        try {
+            await bll.adminSaveCampaign(req.body);
+            res.json({ success: true, message: "Đã lưu Chương trình Khuyến mãi thành công!" });
+        } catch (e) {
+            res.status(400).json({ success: false, message: e.message });
+        }
+    }
+
+    /** [CTRL-CAMPAIGN-02] Xóa Chương trình Khuyến mãi Lớn */
+    async adminDeleteCampaign(req, res) {
+        try {
+            await bll.adminDeleteCampaign(req.params.id);
+            res.json({ success: true, message: "Đã xóa Chương trình Khuyến mãi!" });
+        } catch (e) {
+            res.status(400).json({ success: false, message: e.message });
+        }
+    }
+
+    /** [CTRL-SQL-STATS] API trả về Báo cáo Thống kê tính trực tiếp bằng SQLite SQL */
+    async adminGetSqlStats(req, res) {
+        try {
+            const data = await bll.getSqlStatisticsReport(req.query.startDate, req.query.endDate);
+            res.json({ success: true, data });
+        } catch (e) {
+            res.status(400).json({ success: false, message: e.message });
+        }
+    }
+
+    /** [CTRL-SQL-SEARCH] API Tìm kiếm nâng cao AND/OR/>/< thực thi trực tiếp bằng SQL */
+    async adminSqlSearch(req, res) {
+        try {
+            const entity = req.query.entity || 'products';
+            const q = req.query.q || '';
+            const status = req.query.status || 'ALL';
+            const sort = req.query.sort || 'newest';
+            const result = await bll.searchAdvancedBySql(entity, q, { status, sort });
+            res.json({ success: true, data: result });
+        } catch (e) {
+            res.status(400).json({ success: false, message: e.message });
+        }
+    }
+
     async adminDeleteEmployee(req, res) {
         try {
             await bll.adminDeleteEmployee(req.params.id);

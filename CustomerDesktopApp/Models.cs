@@ -53,9 +53,24 @@ namespace DienMayVietApp
         public string note { get; set; } = "";
     }
 
+    public class CampaignModel
+    {
+        public int campaign_id { get; set; }
+        public string campaign_code { get; set; } = "";
+        public string campaign_name { get; set; } = "";
+        public string start_date { get; set; } = "";
+        public string end_date { get; set; } = "";
+        public string status { get; set; } = "Đang diễn ra";
+        public string description { get; set; } = "";
+    }
+
     public class PromotionModel
     {
         public string promo_code { get; set; } = "";
+        public int campaign_id { get; set; } = 1;
+        public string campaign_code { get; set; } = "";
+        public string campaign_name { get; set; } = "";
+        public string campaign_status { get; set; } = "Đang diễn ra";
         public int discount_percent { get; set; }
         public string description { get; set; } = "";
         public double min_order_value { get; set; }
@@ -140,6 +155,7 @@ namespace DienMayVietApp
         public List<CartItemModel> cart { get; set; } = new();
         public double cartTotal { get; set; }
         public List<AddressModel> addresses { get; set; } = new();
+        public List<CampaignModel> campaigns { get; set; } = new();
         public List<PromotionModel> promotions { get; set; } = new();
         public List<OrderModel> myOrders { get; set; } = new();
         public List<NotificationModel> notifications { get; set; } = new();

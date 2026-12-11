@@ -133,11 +133,12 @@ class StoreBLL {
     // ==================================================================================
 
     async getAdminFullData() {
-        const [products, users, employees, suppliers, promotions, orders, imports, addresses, notifications, reviews, orderDetails, invoices, roles, importDetails, promotionDetails] = await Promise.all([
+        const [products, users, employees, suppliers, campaigns, promotions, orders, imports, addresses, notifications, reviews, orderDetails, invoices, roles, importDetails, promotionDetails] = await Promise.all([
             dal.getProducts(),              // [QUERY-05]
             dal.getUsers(),                 // [QUERY-03]
             dal.getEmployees(),             // [QUERY-28]
             dal.getSuppliers(),             // [QUERY-23]
+            dal.getAllCampaigns(),          // [QUERY-24B] Lấy Chương trình Khuyến mãi lớn bằng SQL
             dal.getPromotions(),            // [QUERY-25]
             dal.getOrders(),                // [QUERY-12]
             dal.getImports(),               // [QUERY-10]
@@ -376,6 +377,7 @@ class StoreBLL {
             users,
             employees,
             suppliers,
+            campaigns,
             promotions,
             promotionDetails,
             orders,
@@ -392,11 +394,12 @@ class StoreBLL {
 
     async getCustomerAppData(userId) {
         const uid = Number(userId || 0);
-        const [products, cart, addresses, promotions, promotionDetails, allOrders, notifications, reviews, wishlist, allDetails] = await Promise.all([
+        const [products, cart, addresses, campaigns, promotions, promotionDetails, allOrders, notifications, reviews, wishlist, allDetails] = await Promise.all([
             dal.getProducts(),
             uid ? dal.getCartByUser(uid) : Promise.resolve([]),
             uid ? dal.getAddressesByUser(uid) : Promise.resolve([]),
-            dal.getPromotions(),
+            dal.getActiveCampaigns(),           // [QUERY-24E] Chỉ lấy Chương trình KM đang diễn ra
+            dal.getActiveCustomerPromotions(),  // [QUERY-25A] Chỉ lấy Voucher thuộc CTKM đang diễn ra (đồng bộ 100% Admin)
             dal.getAllPromotionDetails(),
             dal.getOrders(),
             dal.getNotifications('Customer', uid),
@@ -454,7 +457,7 @@ class StoreBLL {
 
         const cartTotal = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
 
-        return { products, cart, cartTotal, addresses, promotions, myOrders, notifications, reviews, wishlistProductIds };
+        return { products, cart, cartTotal, addresses, campaigns, promotions, myOrders, notifications, reviews, wishlistProductIds };
     }
 
     // ==================================================================================
@@ -632,7 +635,10 @@ class StoreBLL {
         if (promoCode && String(promoCode).trim() !== "") {
             const codeClean = String(promoCode).trim().toUpperCase();
             const promo = await dal.getPromoByCode(codeClean);
-            if (!promo) throw new Error(`Mã khuyến mãi "${codeClean}" không hợp lệ.`);
+            if (!promo) throw new Error(`Mã khuyến mãi "${codeClean}" không hợp lệ hoặc đã bị Admin xóa.`);
+            if (promo.campaign_status && promo.campaign_status !== 'Đang diễn ra') {
+                throw new Error(`Mã "${codeClean}" thuộc chương trình "${promo.campaign_name}" hiện đang ở trạng thái [${promo.campaign_status}], không thể áp dụng!`);
+            }
             promo.details = await dal.getPromotionDetailsByCode(codeClean);
 
             discountAmount = this.evaluatePromotionForItems(promo, cartItems, totalAmount);
@@ -1027,6 +1033,7 @@ class StoreBLL {
                     : `Giảm trực tiếp ${percent}% không điều kiện cho mọi đơn hàng`));
 
         const cleanCode = data.promo_code.trim().toUpperCase();
+        const campaignId = Number(data.campaign_id) || 1;
         const res = await dal.insertPromotion(
             cleanCode,
             percent,
@@ -1037,7 +1044,8 @@ class StoreBLL {
             targetCategory,
             targetProductId,
             targetProductName,
-            minQty
+            minQty,
+            campaignId
         );
 
         if (promoType === 'PRODUCT' && targetProductId > 0) {
@@ -1045,6 +1053,187 @@ class StoreBLL {
             if (p) await dal.insertPromotionDetail(cleanCode, p.product_id, p.product_name, 1, percent, 'Áp dụng theo sản phẩm chỉ định');
         }
         return res;
+    }
+
+    /**
+     * [BLL-CAMPAIGN-01] Thêm mới hoặc Cập nhật Chương trình Khuyến mãi Lớn (promotion_campaigns)
+     * Chức năng: Kiểm tra hợp lệ mã chương trình, tên chương trình, ngày bắt đầu <= ngày kết thúc rồi lưu qua SQL DAL.
+     */
+    async adminSaveCampaign(data) {
+        const cid = Number(data.campaign_id || 0);
+        const code = String(data.campaign_code || '').trim().toUpperCase();
+        const name = String(data.campaign_name || '').trim();
+        const startDate = String(data.start_date || '').trim();
+        const endDate = String(data.end_date || '').trim();
+        const status = String(data.status || 'Đang diễn ra').trim();
+        const desc = String(data.description || '').trim();
+        if (!code || !name) throw new Error("Vui lòng nhập Mã chương trình và Tên chương trình khuyến mãi.");
+        if (!startDate || !endDate) throw new Error("Vui lòng chọn ngày bắt đầu và ngày kết thúc.");
+        if (startDate > endDate) throw new Error("Ngày bắt đầu không được lớn hơn ngày kết thúc!");
+
+        const existing = await dal.getCampaignByCode(code);
+        if (existing && Number(existing.campaign_id) !== cid) {
+            throw new Error(`Mã chương trình "${code}" đã tồn tại! Vui lòng đặt mã khác hoặc chọn Sửa CTKM đó.`);
+        }
+        return await dal.saveCampaign(cid, code, name, startDate, endDate, status, desc);
+    }
+
+    /**
+     * [BLL-CAMPAIGN-02] Xóa Chương trình Khuyến mãi Lớn (kiểm tra ràng buộc khóa ngoại trước khi xóa)
+     */
+    async adminDeleteCampaign(campaignId) {
+        const cid = Number(campaignId);
+        if (!cid) throw new Error("Mã chương trình không hợp lệ.");
+        const promos = await dal.getPromotions();
+        const childCount = promos.filter(p => Number(p.campaign_id) === cid).length;
+        if (childCount > 0) {
+            throw new Error(`Không thể xóa! Chương trình này đang chứa ${childCount} mã khuyến mãi con. Hãy xóa hoặc chuyển các mã con trước.`);
+        }
+        return await dal.deleteCampaign(cid);
+    }
+
+    /**
+     * [BLL-SQL-STATS] Chạy toàn bộ 6 câu truy vấn SQL Thống kê (Tổng HĐ theo Quý QUARTER, Sản phẩm 4 Quý, Thu-Chi 3 Năm, Khách hàng, Nhân viên)
+     * Chức năng: Thực thi trực tiếp SQL SUM / COUNT / QUARTER / GROUP BY trong SQLite thay vì xử lý mảng phía giao diện.
+     */
+    async getSqlStatisticsReport(startDate, endDate) {
+        const curYr = new Date().getFullYear();
+        const sDate = startDate || `${curYr}-01-01 00:00:00`;
+        const eDate = endDate || `${curYr}-12-31 23:59:59`;
+        const [quarterOrderSummary, quarterImportSummary, productStats, threeYearStats, customerStats, employeeStats] = await Promise.all([
+            dal.getSqlQuarterlyOrderSummary(sDate, eDate),
+            dal.getSqlQuarterlyImportSummary(sDate, eDate),
+            dal.getSqlQuarterlyProductStats(sDate, eDate),
+            dal.getSqlThreeYearCashflowStats([curYr - 2, curYr - 1, curYr]),
+            dal.getSqlCustomerRevenueStats(sDate, eDate),
+            dal.getSqlEmployeeRevenueStats(sDate, eDate)
+        ]);
+        const totalIncome = quarterOrderSummary.reduce((s, r) => s + (Number(r.tong_thuc_thu) || 0), 0);
+        const totalExpense = quarterImportSummary.reduce((s, r) => s + (Number(r.tong_chi_nhap) || 0), 0);
+        const totalUnits = productStats.reduce((s, r) => s + (Number(r.totalQty) || 0), 0);
+        return {
+            startDate: sDate,
+            endDate: eDate,
+            summary: { income: totalIncome, expense: totalExpense, net: totalIncome - totalExpense, units: totalUnits },
+            quarterOrderSummary,
+            quarterImportSummary,
+            productStats,
+            threeYearStats,
+            customerStats,
+            employeeStats
+        };
+    }
+
+    /**
+     * [BLL-SQL-SEARCH] Biên dịch biểu thức tìm kiếm nâng cao (AND / OR / > / <) thành câu lệnh SQL WHERE có tham số (?)
+     * Chức năng: Hỗ trợ gõ tự nhiên tiếng Việt (VD: "gia < 28tr AND ton >= 5" hoặc "tphcm hoặc hà nội") -> chạy thẳng SQLite!
+     */
+    async searchAdvancedBySql(entity, rawQuery = '', opts = {}) {
+        const q = String(rawQuery || '').trim();
+        const statusFilter = String(opts.status || 'ALL').trim();
+        const sortMode = String(opts.sort || 'newest').trim();
+
+        const orderByMap = {
+            amount_desc: 'o.final_amount DESC, o.order_id DESC',
+            amount_asc: 'o.final_amount ASC, o.order_id DESC',
+            code_asc: 'o.invoice_code ASC',
+            newest: 'o.order_id DESC'
+        };
+        const orderBySql = orderByMap[sortMode] || 'o.order_id DESC';
+
+        const params = [];
+        const baseConditions = [];
+        if (entity === 'orders' && statusFilter && statusFilter !== 'ALL') {
+            baseConditions.push('o.status = ?');
+            params.push(statusFilter);
+        }
+
+        if (q) {
+            const norm = q
+                .replace(/\s+(hoặc|hoac)\s+/gi, ' || ')
+                .replace(/\s+(và|va)\s+/gi, ' && ')
+                .replace(/\s+OR\s+/gi, ' || ')
+                .replace(/\s+AND\s+/gi, ' && ')
+                .replace(/\s*&\s*/g, ' && ');
+
+            const orGroups = norm.split('||').map(s => s.trim()).filter(Boolean);
+            const orSqlParts = [];
+
+            const parseNum = (str) => {
+                const s = String(str).toLowerCase().replace(/,/g, '.').trim();
+                if (s.endsWith('tr')) return parseFloat(s) * 1000000;
+                if (s.endsWith('k')) return parseFloat(s) * 1000;
+                return parseFloat(s) || 0;
+            };
+
+            for (const group of orGroups) {
+                const andTokens = group.split('&&').map(s => s.trim()).filter(Boolean);
+                const andSqlParts = [];
+                for (const tk of andTokens) {
+                    const cmp = tk.match(/^([a-zA-ZÀ-ỹ_]+)\s*(>=|<=|>|<|=)\s*([0-9.,]+(?:tr|k)?)$/i);
+                    if (cmp) {
+                        const colRaw = cmp[1].toLowerCase();
+                        const op = cmp[2];
+                        const val = parseNum(cmp[3]);
+                        let sqlCol = '';
+                        if (entity === 'products') {
+                            if (colRaw.includes('gia') || colRaw.includes('price')) sqlCol = 'price';
+                            else if (colRaw.includes('ton') || colRaw.includes('stock') || colRaw.includes('sl')) sqlCol = 'stock_quantity';
+                        } else if (entity === 'orders') {
+                            if (colRaw.includes('tien') || colRaw.includes('thucthu') || colRaw.includes('amount')) sqlCol = 'o.final_amount';
+                            else if (colRaw.includes('tong') || colRaw.includes('goc')) sqlCol = 'o.total_amount';
+                            else if (colRaw.includes('giam') || colRaw.includes('voucher')) sqlCol = 'o.discount_amount';
+                        } else if (entity === 'employees') {
+                            if (colRaw.includes('luong') || colRaw.includes('salary')) sqlCol = 'salary';
+                        }
+                        if (sqlCol) {
+                            andSqlParts.push(`${sqlCol} ${op} ?`);
+                            params.push(val);
+                            continue;
+                        }
+                    }
+                    let cleanLike = tk.replace(/^(tìm|tim|khách hàng|khach hang|ở|o)\s+/gi, '').trim();
+                    if (/tphcm|tp\.?hcm|hcm/i.test(cleanLike)) cleanLike = 'hcm';
+                    if (/hà nội|ha noi|hn/i.test(cleanLike)) cleanLike = 'hà nội';
+                    const pattern = `%${cleanLike.toLowerCase()}%`;
+                    if (entity === 'customers') {
+                        andSqlParts.push(`(LOWER(u.full_name) LIKE ? OR LOWER(COALESCE(u.address,'')) LIKE ? OR LOWER(u.phone) LIKE ? OR LOWER(COALESCE(u.email,'')) LIKE ? OR LOWER(u.username) LIKE ?)`);
+                        params.push(pattern, pattern, pattern, pattern, pattern);
+                    } else if (entity === 'orders') {
+                        andSqlParts.push(`(LOWER(o.invoice_code) LIKE ? OR LOWER(o.customer_name) LIKE ? OR LOWER(o.status) LIKE ? OR LOWER(o.items_summary) LIKE ? OR LOWER(COALESCE(o.promo_code,'')) LIKE ?)`);
+                        params.push(pattern, pattern, pattern, pattern, pattern);
+                    } else if (entity === 'employees') {
+                        andSqlParts.push(`(LOWER(full_name) LIKE ? OR LOWER(position) LIKE ? OR LOWER(COALESCE(department,'')) LIKE ? OR LOWER(phone) LIKE ?)`);
+                        params.push(pattern, pattern, pattern, pattern);
+                    } else {
+                        andSqlParts.push(`(LOWER(product_name) LIKE ? OR LOWER(category) LIKE ? OR LOWER(COALESCE(brand,'')) LIKE ? OR LOWER(supplier_name) LIKE ?)`);
+                        params.push(pattern, pattern, pattern, pattern);
+                    }
+                }
+                if (andSqlParts.length > 0) orSqlParts.push(`(${andSqlParts.join(' AND ')})`);
+            }
+            if (orSqlParts.length > 0) baseConditions.push(`(${orSqlParts.join(' OR ')})`);
+        }
+
+        const whereClause = baseConditions.join(' AND ');
+        let rows = [];
+        if (entity === 'customers') {
+            rows = await dal.searchCustomersSql(whereClause, params);
+        } else if (entity === 'orders') {
+            rows = await dal.searchOrdersSql(whereClause, params, orderBySql);
+            // Gắn SubForm order_details cho các đơn tìm thấy
+            const allDet = await dal.getAllOrderDetails();
+            const mapDet = {};
+            for (const d of allDet) { (mapDet[d.order_id] = mapDet[d.order_id] || []).push(d); }
+            rows.forEach(o => { o.details = mapDet[o.order_id] || []; });
+        } else if (entity === 'employees') {
+            rows = await dal.searchEmployeesSql(whereClause, params);
+        } else {
+            rows = await dal.searchProductsSql(whereClause, params);
+        }
+
+        const sqlPreview = whereClause ? `WHERE ${whereClause}` : 'SELECT * (Tất cả)';
+        return { rows, sqlPreview, params };
     }
 
     async adminAddPromoDetail(data) {
@@ -1124,15 +1313,14 @@ class StoreBLL {
 
         await dal.updateOrderStatus(id, status, employeeId ? Number(employeeId) : null);
 
-        if (Number(order.user_id) > 0) {
-            await dal.insertNotification(
-                'Customer',
-                order.user_id,
-                `Cập nhật đơn hàng #${order.invoice_code}`,
-                `Đơn hàng #${order.invoice_code} (${Number(order.final_amount).toLocaleString('vi-VN')} ₫) đã chuyển trạng thái: ${status}.`,
-                order.invoice_code
-            );
-        }
+        // Gửi thông báo về cả Khách thành viên (user_id > 0) LẪN Khách mua không cần đăng nhập (user_id = 0)
+        await dal.insertNotification(
+            'Customer',
+            Number(order.user_id) || 0,
+            `Cập nhật đơn hàng #${order.invoice_code}`,
+            `Đơn hàng #${order.invoice_code} (${Number(order.final_amount).toLocaleString('vi-VN')} ₫) đã chuyển trạng thái: ${status}.`,
+            order.invoice_code
+        );
 
         return { success: true, orderId: id, status, invoiceCode: order.invoice_code };
     }
