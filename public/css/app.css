@@ -160,6 +160,35 @@
             color: #fff;
             border-color: var(--app-primary);
         }
+        .app-adv-toggle-btn {
+            height: 38px;
+            border-radius: 8px;
+            border: 1.5px solid #86efac;
+            background: #f0fdf4;
+            color: #15803d;
+            font-size: 0.78rem;
+            font-weight: 700;
+            padding: 0 11px;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            white-space: nowrap;
+            cursor: pointer;
+        }
+        .app-adv-toggle-btn.open {
+            background: #15803d;
+            border-color: #15803d;
+            color: #fff;
+        }
+        .app-adv-panel {
+            margin-top: 8px;
+            background: #f8fdf9;
+            border: 1px solid #d1fae5;
+            border-radius: 10px;
+            padding: 10px 11px;
+        }
+            border-color: var(--app-primary);
+        }
 
         /* Kho Voucher Ngang (Có điều kiện & Không điều kiện) */
         .voucher-strip {

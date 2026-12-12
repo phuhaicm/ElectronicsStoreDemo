@@ -221,7 +221,7 @@
             box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.2);
         }
 
-        /* Filter & Category Bar */
+        /* Filter & Category Bar (Chuẩn Thương Mại Điện Tử - Sạch Sẽ & Hiện Đại) */
         .cat-pill {
             padding: 6px 14px;
             border-radius: 999px;
@@ -238,17 +238,111 @@
             color: #fff;
             border-color: var(--brand-light);
         }
-        .query-chip {
-            padding: 3px 10px;
+        .quick-filter-pill {
+            padding: 5px 12px;
             border-radius: 999px;
-            background: #fef9c3;
-            border: 1px solid #fde047;
-            color: #854d0e;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            color: #334155;
+            font-size: 0.77rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .quick-filter-pill:hover {
+            border-color: #16a34a;
+            color: #15803d;
+            background: #f0fdf4;
+        }
+        .quick-filter-pill.active {
+            background: #ecfdf5;
+            border-color: #16a34a;
+            color: #15803d;
+            font-weight: 700;
+            box-shadow: 0 1px 4px rgba(22, 163, 74, 0.16);
+        }
+        .btn-store-adv {
+            border: 1.5px solid #86efac;
+            background: #f0fdf4;
+            color: #15803d;
+            border-radius: 999px;
+            padding: 5px 14px;
+            font-size: 0.8rem;
+            font-weight: 700;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .btn-store-adv:hover, .btn-store-adv.open {
+            background: #15803d;
+            border-color: #15803d;
+            color: #ffffff;
+        }
+        .store-adv-panel {
+            background: #f8fdf9;
+            border: 1px solid #d1fae5;
+            border-radius: 14px;
+            padding: 14px 16px;
+            margin-top: 12px;
+        }
+        .store-adv-label {
+            font-size: 0.72rem;
+            font-weight: 700;
+            color: #475569;
+            text-transform: uppercase;
+            letter-spacing: 0.25px;
+            margin-bottom: 5px;
+            display: block;
+        }
+        .store-logic-switch {
+            display: inline-flex;
+            background: #e2e8f0;
+            border-radius: 9px;
+            padding: 2px;
+            gap: 2px;
+        }
+        .store-logic-btn {
+            border: none;
+            background: transparent;
+            color: #475569;
             font-size: 0.74rem;
             font-weight: 700;
+            padding: 4px 11px;
+            border-radius: 7px;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .store-logic-btn.active {
+            background: #15803d;
+            color: #fff;
+        }
+        .store-active-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: #ecfdf5;
+            border: 1px solid #86efac;
+            color: #065f46;
+            border-radius: 999px;
+            padding: 3px 10px;
+            font-size: 0.75rem;
+            font-weight: 600;
+        }
+        .store-active-chip button {
+            border: none;
+            background: transparent;
+            color: #15803d;
+            font-weight: 800;
+            padding: 0;
+            line-height: 1;
             cursor: pointer;
         }
-        .query-chip:hover { background: #fde047; }
+        .store-active-chip button:hover { color: #dc2626; }
 
         /* Lưới Sản Phẩm chuẩn Shopee (Full-width cân đối, không trống lề) */
         .shopee-grid {
@@ -372,6 +466,50 @@
             border-color: #16a34a;
             background: #f0fdf4;
         }
+
+        /* Khung Chọn Voucher 1 dòng chuẩn Shopee (không xổ dài che hóa đơn) */
+        .shopee-voucher-bar {
+            background: #ffffff;
+            border: 1.5px dashed #16a34a;
+            border-radius: 12px;
+            padding: 10px 12px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .shopee-voucher-bar:hover {
+            background: #f0fdf4;
+            border-style: solid;
+        }
+        .vp-card {
+            border: 1.5px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 10px 12px;
+            margin-bottom: 8px;
+            background: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            transition: all 0.15s;
+        }
+        .vp-card.eligible { cursor: pointer; }
+        .vp-card.eligible:hover { border-color: #16a34a; background: #f8fdf9; }
+        .vp-card.selected { border-color: #15803d; background: #ecfdf5; box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.18); }
+        .vp-card.disabled { opacity: 0.56; background: #f8fafc; cursor: not-allowed; }
+        .vp-left-ticket {
+            width: 78px;
+            flex-shrink: 0;
+            border-radius: 9px;
+            padding: 8px 4px;
+            text-align: center;
+            color: #ffffff;
+            background: linear-gradient(135deg, #16a34a, #065f46);
+        }
+        .vp-card.disabled .vp-left-ticket { background: #94a3b8; }
 
         /* Thanh Nổi Tiện Dụng: Đang duyệt danh sách -> Quay trở về Hóa đơn / Giỏ hàng chọn hàng */
         #stickyReturnInvoiceBar {

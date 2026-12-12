@@ -1001,3 +1001,129 @@
             border-color: #15803d;
             color: #ffffff;
         }
+
+        /* ============================================================
+           BỘ LỌC NÂNG CAO HIỆN ĐẠI (HÓA ĐƠN, SẢN PHẨM, KHÁCH HÀNG)
+           ============================================================ */
+        .adv-filter-panel {
+            background: #f8fdf9;
+            border: 1px solid #d1fae5;
+            border-radius: 12px;
+            padding: 12px 14px;
+            margin-top: 10px;
+            margin-bottom: 10px;
+        }
+
+        .adv-filter-label {
+            font-size: 0.72rem;
+            font-weight: 700;
+            color: #475569;
+            margin-bottom: 4px;
+            display: block;
+            text-transform: uppercase;
+            letter-spacing: 0.25px;
+        }
+
+        .adv-logic-switch {
+            display: inline-flex;
+            background: #e2e8f0;
+            border-radius: 9px;
+            padding: 2px;
+            gap: 2px;
+        }
+
+        .adv-logic-btn {
+            border: none;
+            background: transparent;
+            color: #475569;
+            font-size: 0.74rem;
+            font-weight: 700;
+            padding: 4px 10px;
+            border-radius: 7px;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+
+        .adv-logic-btn.active {
+            background: #15803d;
+            color: #ffffff;
+            box-shadow: 0 2px 5px rgba(21, 128, 61, 0.25);
+        }
+
+        .adv-pill-check {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 4px 11px;
+            border-radius: 999px;
+            border: 1px solid #cbd5e1;
+            background: #ffffff;
+            color: #334155;
+            font-size: 0.75rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s;
+            user-select: none;
+        }
+
+        .adv-pill-check:hover {
+            border-color: #16a34a;
+            color: #15803d;
+        }
+
+        .adv-pill-check.active {
+            background: #ecfdf5;
+            border-color: #16a34a;
+            color: #15803d;
+            font-weight: 700;
+            box-shadow: 0 1px 4px rgba(22, 163, 74, 0.16);
+        }
+
+        .adv-active-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: #ecfdf5;
+            border: 1px solid #86efac;
+            color: #065f46;
+            border-radius: 999px;
+            padding: 3px 10px;
+            font-size: 0.73rem;
+            font-weight: 600;
+        }
+
+        .adv-active-chip button {
+            border: none;
+            background: transparent;
+            color: #15803d;
+            font-weight: 800;
+            padding: 0;
+            line-height: 1;
+            cursor: pointer;
+        }
+
+        .adv-active-chip button:hover {
+            color: #dc2626;
+        }
+
+        .btn-adv-toggle {
+            border: 1px solid #86efac;
+            background: #f0fdf4;
+            color: #15803d;
+            font-weight: 700;
+            font-size: 0.8rem;
+            border-radius: 8px;
+            padding: 5px 12px;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+
+        .btn-adv-toggle:hover,
+        .btn-adv-toggle.open {
+            background: #15803d;
+            border-color: #15803d;
+            color: #ffffff;
+        }

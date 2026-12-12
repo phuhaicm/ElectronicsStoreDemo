@@ -289,30 +289,51 @@ async function danhDauDaDocThongBaoWeb() {
     moThongBaoWeb();
 }
 
-/** [CHỨC NĂNG] Hiển thị Chương trình Khuyến mãi đang diễn ra & 3 kiểu Voucher đồng bộ từ Admin (SQL INNER JOIN) */
+let activeHomeCampaignId = 'ALL';
+let vpCampaignFilter = 'ALL';
+let vpTypeFilter = 'ALL';
+
+/** [CHỨC NĂNG] Chọn Tab Chương trình Khuyến mãi ở Kho Voucher trang chủ Web */
+function chonTabChuongTrinhTrangChu(campId) {
+    activeHomeCampaignId = String(campId || 'ALL');
+    hienThiKhoVoucherTrangChu();
+}
+
+/** [CHỨC NĂNG] Hiển thị Chương trình Khuyến mãi đang diễn ra & 3 kiểu Voucher đồng bộ từ Admin (gọn theo Tab CTKM) */
 function hienThiKhoVoucherTrangChu() {
     const el = document.getElementById('homeVoucherStrip');
+    const tabWrap = document.getElementById('homeCampaignTabs');
     if (!el) return;
     const topLbl = document.getElementById('lblSelectedVoucherTop');
-    const activeCamp = (cachedCampaigns || [])[0];
     if (topLbl) {
-        const campTag = activeCamp
-            ? `<span class="badge bg-success-subtle text-success border border-success me-2"><i class="fa-solid fa-bullhorn me-1"></i>${activeCamp.campaign_name} (${activeCamp.start_date} → ${activeCamp.end_date})</span>`
-            : '';
-        topLbl.innerHTML = campTag + (selectedVoucherCode ? `Đang chọn sẵn: <b class="text-success">${selectedVoucherCode}</b>` : 'Chọn nhanh Voucher thuộc chương trình đang diễn ra');
+        topLbl.innerHTML = selectedVoucherCode
+            ? `Đang chọn sẵn: <b class="text-success">${selectedVoucherCode}</b>`
+            : `${(cachedCampaigns || []).length} chương trình • ${(cachedPromotions || []).length} mã ưu đãi`;
     }
 
-    if (!cachedPromotions || cachedPromotions.length === 0) {
-        el.innerHTML = '<div class="text-muted small py-2">Hiện chưa có chương trình khuyến mãi nào đang diễn ra từ hệ thống Admin.</div>';
+    if (tabWrap) {
+        tabWrap.innerHTML = `<span class="quick-filter-pill ${activeHomeCampaignId === 'ALL' ? 'active' : ''}" onclick="chonTabChuongTrinhTrangChu('ALL')">Tất cả (${(cachedPromotions || []).length})</span>` +
+            (cachedCampaigns || []).map(cp => {
+                const cnt = (cachedPromotions || []).filter(p => Number(p.campaign_id) === Number(cp.campaign_id)).length;
+                return `<span class="quick-filter-pill ${activeHomeCampaignId === String(cp.campaign_id) ? 'active' : ''}" onclick="chonTabChuongTrinhTrangChu('${cp.campaign_id}')"><i class="fa-solid fa-bullhorn text-success"></i> ${cp.campaign_name} (${cnt})</span>`;
+            }).join('');
+    }
+
+    const listShow = activeHomeCampaignId === 'ALL'
+        ? (cachedPromotions || [])
+        : (cachedPromotions || []).filter(p => String(p.campaign_id) === activeHomeCampaignId);
+
+    if (listShow.length === 0) {
+        el.innerHTML = '<div class="text-muted small py-2">Hiện chưa có mã khuyến mãi nào trong chương trình này.</div>';
         return;
     }
 
-    el.innerHTML = cachedPromotions.map(pr => {
+    el.innerHTML = listShow.map(pr => {
         const meta = layNhanKieuVoucher(pr);
         const active = selectedVoucherCode === pr.promo_code;
         return `
     <div class="voucher-card ${active ? 'active' : ''}" onclick="chonVoucherTuTrangChu('${pr.promo_code}')">
-        <div class="text-muted text-truncate mb-1" style="font-size:0.64rem; font-weight:700;">${meta.group}</div>
+        <div class="text-muted text-truncate mb-1" style="font-size:0.64rem; font-weight:700;">${pr.campaign_code || 'CTKM'} &bull; ${meta.group}</div>
         <div class="d-flex justify-content-between align-items-center mb-1">
             <span class="fw-bold font-monospace text-success">${pr.promo_code}</span>
             <span class="badge rounded-pill ${meta.cls}" style="font-size:0.65rem;">${meta.badge}</span>
@@ -335,11 +356,145 @@ function chonVoucherTuTrangChu(code) {
     });
 }
 
+let storeFilterLogic = 'AND';
+let storeSelectedCats = new Set();
+
+/** [CHỨC NĂNG] Bật/tắt khung Bộ lọc nâng cao trên Web Mua Hàng */
+function batTatKhungLocNangCaoWeb() {
+    const panel = document.getElementById('storeAdvFilterPanel');
+    const btn = document.getElementById('btnToggleStoreAdv');
+    if (!panel) return;
+    const willOpen = panel.style.display === 'none';
+    panel.style.display = willOpen ? 'block' : 'none';
+    if (btn) btn.classList.toggle('open', willOpen);
+}
+
+/** [CHỨC NĂNG] Đổi chế độ ghép điều kiện lọc trên Web Mua Hàng (VÀ - AND / HOẶC - OR) */
+function chonCheDoGhepLocWeb(mode) {
+    storeFilterLogic = mode === 'OR' ? 'OR' : 'AND';
+    document.getElementById('btnStoreLogicAnd')?.classList.toggle('active', storeFilterLogic === 'AND');
+    document.getElementById('btnStoreLogicOr')?.classList.toggle('active', storeFilterLogic === 'OR');
+    timKiemSanPhamWeb();
+}
+
+/** [CHỨC NĂNG] Chọn nhanh mức giá (Dưới 10tr, 10-20tr, 20-30tr, Trên 30tr) trên Web Mua Hàng */
+function chonMucGiaNhanhWeb(el, minP, maxP) {
+    const wasActive = el?.classList.contains('active');
+    document.querySelectorAll('[data-price]').forEach(p => p.classList.remove('active'));
+    const minEl = document.getElementById('storeMinPrice');
+    const maxEl = document.getElementById('storeMaxPrice');
+    if (wasActive) {
+        if (minEl) minEl.value = '';
+        if (maxEl) maxEl.value = '';
+    } else {
+        el?.classList.add('active');
+        if (minEl) minEl.value = minP > 0 ? String(minP) : '';
+        if (maxEl) maxEl.value = maxP ? String(maxP) : '';
+    }
+    timKiemSanPhamWeb();
+}
+
+/** [CHỨC NĂNG] Bật/tắt nhanh bộ lọc sản phẩm sẵn kho nhiều (>= 5 máy) */
+function batTatLocSanKhoNhieuWeb() {
+    const sel = document.getElementById('storeMinStock');
+    if (!sel) return;
+    sel.value = sel.value === '5' ? '' : '5';
+    document.getElementById('pillQuickStock5')?.classList.toggle('active', sel.value === '5');
+    timKiemSanPhamWeb();
+}
+
+/** [CHỨC NĂNG] Chọn nhanh bộ lọc kết hợp Điện thoại HOẶC Laptop (SQL OR) */
+function chonNhanhDienThoaiHoacLaptopWeb() {
+    const isBoth = storeSelectedCats.has('Smartphone') && storeSelectedCats.has('Laptop') && storeSelectedCats.size === 2;
+    storeSelectedCats.clear();
+    activeCategory = '';
+    document.querySelectorAll('#categoryTabs .cat-pill').forEach((p, idx) => p.classList.toggle('active', idx === 0));
+    if (!isBoth) {
+        storeSelectedCats.add('Smartphone');
+        storeSelectedCats.add('Laptop');
+    }
+    dongBoNutDanhMucNhieuWeb();
+    timKiemSanPhamWeb();
+}
+
+/** [CHỨC NĂNG] Chọn nhanh bộ lọc phổ biến: Laptop có giá <= 30 triệu (SQL AND) */
+function chonNhanhLaptopDuoi30Web() {
+    const isAlready = storeSelectedCats.size === 1 && storeSelectedCats.has('Laptop') && document.getElementById('storeMaxPrice')?.value === '30000000';
+    xoaTatCaBoLocWeb();
+    if (!isAlready) {
+        storeSelectedCats.add('Laptop');
+        const mx = document.getElementById('storeMaxPrice');
+        if (mx) mx.value = '30000000';
+        dongBoNutDanhMucNhieuWeb();
+        document.getElementById('pillQuickLaptopUnder30')?.classList.add('active');
+        timKiemSanPhamWeb();
+    }
+}
+
+/** [CHỨC NĂNG] Chọn/bỏ chọn nhiều danh mục cùng lúc trong khung lọc nâng cao (SQL OR) */
+function batTatDanhMucNhieuWeb(el, cat) {
+    activeCategory = '';
+    document.querySelectorAll('#categoryTabs .cat-pill').forEach((p, idx) => p.classList.toggle('active', idx === 0));
+    if (storeSelectedCats.has(cat)) storeSelectedCats.delete(cat);
+    else storeSelectedCats.add(cat);
+    dongBoNutDanhMucNhieuWeb();
+    timKiemSanPhamWeb();
+}
+
+/** [CHỨC NĂNG] Đồng bộ trạng thái sáng/tắt cho các nút chọn nhiều danh mục */
+function dongBoNutDanhMucNhieuWeb() {
+    document.querySelectorAll('#storeMultiCatPills [data-mcat]').forEach(el => {
+        el.classList.toggle('active', storeSelectedCats.has(el.getAttribute('data-mcat')));
+    });
+    const isPhoneLaptop = storeSelectedCats.has('Smartphone') && storeSelectedCats.has('Laptop') && storeSelectedCats.size === 2;
+    document.getElementById('pillQuickPhoneOrLaptop')?.classList.toggle('active', isPhoneLaptop);
+}
+
+/** [CHỨC NĂNG] Gỡ nhanh 1 tiêu chí lọc đang bật trên Web Mua Hàng */
+function goDieuKienLocWeb(type) {
+    if (type === 'cats') {
+        activeCategory = '';
+        storeSelectedCats.clear();
+        document.querySelectorAll('#categoryTabs .cat-pill').forEach((p, idx) => p.classList.toggle('active', idx === 0));
+        dongBoNutDanhMucNhieuWeb();
+    }
+    if (type === 'price') {
+        const mn = document.getElementById('storeMinPrice'); const mx = document.getElementById('storeMaxPrice');
+        if (mn) mn.value = ''; if (mx) mx.value = '';
+        document.querySelectorAll('[data-price]').forEach(p => p.classList.remove('active'));
+    }
+    if (type === 'stock') {
+        const st = document.getElementById('storeMinStock');
+        if (st) st.value = '';
+        document.getElementById('pillQuickStock5')?.classList.remove('active');
+    }
+    timKiemSanPhamWeb();
+}
+
+/** [CHỨC NĂNG] Đặt lại toàn bộ bộ lọc sản phẩm trên Web Mua Hàng về mặc định */
+function xoaTatCaBoLocWeb() {
+    activeCategory = '';
+    storeFilterLogic = 'AND';
+    storeSelectedCats.clear();
+    const ids = { mainSearchInput: '', storeMinPrice: '', storeMaxPrice: '', storeMinStock: '' };
+    Object.entries(ids).forEach(([id, v]) => { const e = document.getElementById(id); if (e) e.value = v; });
+    document.querySelectorAll('#categoryTabs .cat-pill').forEach((p, idx) => p.classList.toggle('active', idx === 0));
+    document.querySelectorAll('[data-price]').forEach(p => p.classList.remove('active'));
+    document.getElementById('pillQuickStock5')?.classList.remove('active');
+    document.getElementById('btnStoreLogicAnd')?.classList.add('active');
+    document.getElementById('btnStoreLogicOr')?.classList.remove('active');
+    dongBoNutDanhMucNhieuWeb();
+    timKiemSanPhamWeb();
+}
+
 /** [CHỨC NĂNG] Lọc sản phẩm theo tab danh mục trên Web Mua Hàng */
 function chonTabDanhMucWeb(el, cat) {
     document.querySelectorAll('#categoryTabs .cat-pill').forEach(p => p.classList.remove('active'));
     if (el) el.classList.add('active');
     activeCategory = cat;
+    storeSelectedCats.clear();
+    if (cat) storeSelectedCats.add(cat);
+    dongBoNutDanhMucNhieuWeb();
     timKiemSanPhamWeb();
 }
 
@@ -351,35 +506,80 @@ function chonDanhMucTheoTen(cat) {
     document.getElementById('storeProductGrid')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
-/** [CHỨC NĂNG] Điền nhanh từ khóa tìm kiếm gợi ý trên Web Mua Hàng */
-function dienNhanhTuKhoaWeb(q) {
-    document.getElementById('mainSearchInput').value = q;
-    if (!q) chonTabDanhMucWeb(document.querySelector('#categoryTabs .cat-pill'), '');
-    else timKiemSanPhamWeb();
-}
-
 /**
- * [CHỨC NĂNG] Tìm kiếm sản phẩm trên Web Mua Hàng bằng SQL trực tiếp
- * Gọi API GET /api/admin/search/sql?entity=products&q=... (SQL: SELECT * FROM products WHERE ...)
+ * [CHỨC NĂNG] Tìm kiếm & lọc nâng cao sản phẩm trên Web Mua Hàng bằng SQL trực tiếp
+ * Gọi API GET /api/admin/search/sql?entity=products&... (SQL: SELECT * FROM products WHERE ... AND/OR)
  */
 async function timKiemSanPhamWeb() {
     const raw = (document.getElementById('mainSearchInput')?.value || '').trim();
-    let list = [...cachedProducts];
-    if (raw) {
-        try {
-            const res = await fetch(`/api/admin/search/sql?entity=products&q=${encodeURIComponent(raw)}`);
-            const json = await res.json();
-            if (json && json.success && json.data && Array.isArray(json.data.rows)) {
-                const idSet = new Set(json.data.rows.map(x => Number(x.product_id)));
-                list = cachedProducts.filter(p => idSet.has(Number(p.product_id)));
-            }
-        } catch (e) {
-            const kw = raw.toLowerCase();
-            list = list.filter(p => `${p.product_name} ${p.category} ${p.brand}`.toLowerCase().includes(kw));
+    const minPrice = (document.getElementById('storeMinPrice')?.value || '').trim();
+    const maxPrice = (document.getElementById('storeMaxPrice')?.value || '').trim();
+    const minStock = document.getElementById('storeMinStock')?.value || '';
+    const catsArr = storeSelectedCats.size > 0 ? Array.from(storeSelectedCats) : (activeCategory ? [activeCategory] : []);
+
+    document.getElementById('pillQuickStock5')?.classList.toggle('active', minStock === '5');
+
+    // Cập nhật thẻ bộ lọc đang bật & số đếm
+    const activeChips = [];
+    if (catsArr.length > 0) activeChips.push({ k: 'cats', text: `Danh mục: ${catsArr.join(' hoặc ')}` });
+    if (minPrice || maxPrice) activeChips.push({ k: 'price', text: `Giá: ${minPrice ? vnd(minPrice) : '0 ₫'} – ${maxPrice ? vnd(maxPrice) : '∞'}` });
+    if (minStock) activeChips.push({ k: 'stock', text: minStock === '1' ? 'Còn hàng (> 0)' : `Tồn kho ≥ ${minStock} máy` });
+
+    const advBadge = document.getElementById('badgeStoreAdvCount');
+    if (advBadge) {
+        advBadge.innerText = activeChips.length;
+        advBadge.style.display = activeChips.length > 0 ? 'inline-block' : 'none';
+    }
+    const resetBtn = document.getElementById('btnResetStoreFilters');
+    if (resetBtn) resetBtn.style.display = (activeChips.length > 0 || raw) ? 'inline-block' : 'none';
+
+    const chipsBox = document.getElementById('storeActiveFilterChips');
+    if (chipsBox) {
+        if (activeChips.length > 0) {
+            chipsBox.style.cssText = 'display:flex !important;';
+            chipsBox.innerHTML = `<span class="small text-muted fw-bold align-self-center me-1">Đang lọc (${storeFilterLogic === 'OR' ? 'HOẶC' : 'VÀ'}):</span>` +
+                activeChips.map(c => `<span class="store-active-chip">${c.text} <button type="button" onclick="goDieuKienLocWeb('${c.k}')">&times;</button></span>`).join('');
+        } else {
+            chipsBox.style.cssText = 'display:none !important;';
+            chipsBox.innerHTML = '';
         }
     }
-    if (activeCategory) {
-        list = list.filter(p => (p.category || '').toLowerCase() === activeCategory.toLowerCase());
+
+    let list = [...cachedProducts];
+    const hasSqlFilter = raw || catsArr.length > 0 || minPrice || maxPrice || minStock;
+    if (hasSqlFilter) {
+        let daLocTuSQL = false;
+        try {
+            const qs = new URLSearchParams({
+                entity: 'products',
+                q: raw,
+                logic: storeFilterLogic,
+                categories: catsArr.join(','),
+                minPrice,
+                maxPrice,
+                minStock
+            });
+            const res = await fetch(`/api/admin/search/sql?${qs.toString()}`);
+            const json = await res.json();
+            if (json && json.success && json.data && json.data.appliedFilters && Array.isArray(json.data.rows)) {
+                const idSet = new Set(json.data.rows.map(x => Number(x.product_id)));
+                list = cachedProducts.filter(p => idSet.has(Number(p.product_id)));
+                daLocTuSQL = true;
+            }
+        } catch (e) { /* dự phòng bên dưới */ }
+
+        if (!daLocTuSQL) {
+            list = cachedProducts.filter(p => {
+                const checks = [];
+                if (catsArr.length > 0) checks.push(catsArr.some(c => c.toLowerCase() === String(p.category || '').toLowerCase()));
+                if (minPrice) checks.push((Number(p.price) || 0) >= Number(minPrice));
+                if (maxPrice) checks.push((Number(p.price) || 0) <= Number(maxPrice));
+                if (minStock) checks.push((Number(p.stock_quantity) || 0) >= Number(minStock));
+                const structOk = checks.length === 0 ? true : (storeFilterLogic === 'OR' ? checks.some(Boolean) : checks.every(Boolean));
+                const kwOk = !raw || `${p.product_name} ${p.category} ${p.brand || ''} ${p.supplier_name || ''}`.toLowerCase().includes(raw.toLowerCase());
+                return structOk && kwOk;
+            });
+        }
     }
     const sortVal = document.getElementById('sortOption')?.value || 'bestseller';
     if (sortVal === 'bestseller') list.sort((a, b) => (b.sold_count || 0) - (a.sold_count || 0));
@@ -691,6 +891,138 @@ function tinhTamTinhGiamGiaVoucher(promo, selectedItems) {
     return { ok: true, discount: disc, msg: `✓ Voucher không điều kiện ${promo.promo_code}: Giảm ${vnd(disc)}` };
 }
 
+/** [CHỨC NĂNG] Mở hộp thoại Chọn Voucher chuẩn Shopee (không xổ dài che hóa đơn) */
+function moHopChonVoucherWeb() {
+    vpCampaignFilter = 'ALL';
+    vpTypeFilter = 'ALL';
+    const inp = document.getElementById('txtManualVoucherCode');
+    if (inp) inp.value = '';
+    document.querySelectorAll('#vpTypeTabs .quick-filter-pill').forEach((p, i) => p.classList.toggle('active', i === 0));
+    hienThiDanhSachVoucherTrongHopChon();
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalVoucherPicker')).show();
+}
+
+/** [CHỨC NĂNG] Đóng hộp thoại Chọn Voucher */
+function dongHopChonVoucherWeb() {
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalVoucherPicker')).hide();
+}
+
+/** [CHỨC NĂNG] Lọc theo Chương trình KM trong hộp chọn Voucher */
+function chonLocChuongTrinhVoucherPicker(campId) {
+    vpCampaignFilter = String(campId || 'ALL');
+    hienThiDanhSachVoucherTrongHopChon();
+}
+
+/** [CHỨC NĂNG] Lọc theo 3 Kiểu KM trong hộp chọn Voucher */
+function chonLocKieuVoucherPicker(el, typeKey) {
+    vpTypeFilter = typeKey || 'ALL';
+    document.querySelectorAll('#vpTypeTabs .quick-filter-pill').forEach(p => p.classList.remove('active'));
+    el?.classList.add('active');
+    hienThiDanhSachVoucherTrongHopChon();
+}
+
+/** [CHỨC NĂNG] Áp dụng mã Voucher gõ tay trong hộp chọn Voucher */
+function apDungMaVoucherNhapTayWeb() {
+    const code = (document.getElementById('txtManualVoucherCode')?.value || '').trim().toUpperCase();
+    if (!code) return;
+    const found = (cachedPromotions || []).find(p => p.promo_code.toUpperCase() === code);
+    if (!found) {
+        return hienThongBaoNhayThemGio({ title: 'Mã không tồn tại', message: `Không tìm thấy mã "${code}" trong các chương trình đang diễn ra.`, isError: true });
+    }
+    const items = dongBoDanhSachTickGioHang().filter(i => selectedCartKeys.has(i.key));
+    const ev = tinhTamTinhGiamGiaVoucher(found, items);
+    if (!ev.ok) {
+        return hienThongBaoNhayThemGio({ title: 'Chưa đủ điều kiện', message: ev.msg, isError: true });
+    }
+    chonMaVoucherThanhToan(found.promo_code);
+    hienThiDanhSachVoucherTrongHopChon();
+}
+
+/** [CHỨC NĂNG] Hiển thị danh sách Voucher trong hộp chọn chuẩn Shopee (Tự đẩy mã đủ ĐK giảm nhiều nhất lên đầu) */
+function hienThiDanhSachVoucherTrongHopChon() {
+    const items = dongBoDanhSachTickGioHang().filter(i => selectedCartKeys.has(i.key));
+    const tabBox = document.getElementById('vpCampaignTabs');
+    if (tabBox) {
+        tabBox.innerHTML = `<span class="quick-filter-pill ${vpCampaignFilter === 'ALL' ? 'active' : ''}" onclick="chonLocChuongTrinhVoucherPicker('ALL')">Tất cả CTKM (${(cachedPromotions || []).length})</span>` +
+            (cachedCampaigns || []).map(cp => {
+                const cnt = (cachedPromotions || []).filter(p => Number(p.campaign_id) === Number(cp.campaign_id)).length;
+                return `<span class="quick-filter-pill ${vpCampaignFilter === String(cp.campaign_id) ? 'active' : ''}" onclick="chonLocChuongTrinhVoucherPicker('${cp.campaign_id}')">${cp.campaign_code} (${cnt})</span>`;
+            }).join('');
+    }
+
+    let list = (cachedPromotions || []).filter(pr => {
+        if (vpCampaignFilter !== 'ALL' && String(pr.campaign_id) !== vpCampaignFilter) return false;
+        const k = layNhanKieuVoucher(pr).key;
+        if (vpTypeFilter === 'ORDER_TOTAL' && k !== 'ORDER_TOTAL') return false;
+        if (vpTypeFilter === 'PRODUCT' && k !== 'PRODUCT') return false;
+        if (vpTypeFilter === 'COMBO' && !['COMBO_QTY', 'NO_CONDITION'].includes(k)) return false;
+        return true;
+    }).map(pr => ({ pr, meta: layNhanKieuVoucher(pr), ev: tinhTamTinhGiamGiaVoucher(pr, items) }));
+
+    // Đủ điều kiện lên đầu + giảm nhiều tiền nhất lên số 1!
+    list.sort((a, b) => {
+        if (a.ev.ok !== b.ev.ok) return a.ev.ok ? -1 : 1;
+        return (b.ev.discount - a.ev.discount) || (Number(b.pr.discount_percent) - Number(a.pr.discount_percent));
+    });
+
+    const eligibleList = list.filter(x => x.ev.ok);
+    const ineligibleList = list.filter(x => !x.ev.ok);
+    const bestCode = eligibleList.length > 0 && eligibleList[0].ev.discount > 0 ? eligibleList[0].pr.promo_code : '';
+
+    const renderCard = ({ pr, meta, ev }) => {
+        const isSel = selectedVoucherCode === pr.promo_code;
+        const isBest = pr.promo_code === bestCode;
+        return `
+        <div class="vp-card ${ev.ok ? 'eligible' : 'disabled'} ${isSel ? 'selected' : ''}"
+             ${ev.ok ? `onclick="chonMaVoucherThanhToan('${isSel ? '' : pr.promo_code}'); hienThiDanhSachVoucherTrongHopChon();"` : ''}>
+            <div class="vp-left-ticket">
+                <div class="fw-bold" style="font-size:1.05rem;">-${pr.discount_percent}%</div>
+                <div style="font-size:0.65rem;opacity:0.9;">${pr.campaign_code || 'CTKM'}</div>
+            </div>
+            <div class="flex-grow-1 overflow-hidden">
+                <div class="d-flex flex-wrap align-items-center gap-1 mb-1">
+                    <span class="fw-bold font-monospace text-dark">${pr.promo_code}</span>
+                    <span class="badge rounded-pill ${meta.cls}" style="font-size:0.66rem;">${meta.badge}</span>
+                    ${isBest ? '<span class="badge rounded-pill bg-danger text-white" style="font-size:0.64rem;">⭐ Giảm nhiều nhất</span>' : ''}
+                </div>
+                <div class="small text-secondary text-truncate" title="${pr.description}">${pr.description}</div>
+                <div class="mt-1 fw-semibold" style="font-size:0.74rem; color:${ev.ok ? '#15803d' : '#dc2626'};">
+                    ${ev.ok ? `Tiết kiệm ngay: -${vnd(ev.discount)}` : ev.msg}
+                </div>
+            </div>
+            <div class="flex-shrink-0">
+                ${ev.ok
+                    ? `<button type="button" class="btn btn-sm rounded-pill px-3 fw-bold ${isSel ? 'btn-success' : 'btn-outline-success'}">${isSel ? '✓ Đang dùng' : 'Chọn'}</button>`
+                    : `<span class="badge bg-secondary-subtle text-secondary">Chưa đủ ĐK</span>`}
+            </div>
+        </div>`;
+    };
+
+    const box = document.getElementById('vpVoucherList');
+    if (box) {
+        let html = '';
+        if (eligibleList.length > 0) {
+            html += `<div class="small fw-bold text-success mb-2"><i class="fa-solid fa-circle-check me-1"></i>Đủ điều kiện áp dụng (${eligibleList.length} mã)</div>`;
+            html += eligibleList.map(renderCard).join('');
+        }
+        if (ineligibleList.length > 0) {
+            html += `<div class="small fw-bold text-muted mt-3 mb-2"><i class="fa-solid fa-lock me-1"></i>Chưa đủ điều kiện (${ineligibleList.length} mã)</div>`;
+            html += ineligibleList.map(renderCard).join('');
+        }
+        if (!html) html = '<div class="text-center text-muted py-4 small">Không có mã Voucher nào trong mục này.</div>';
+        box.innerHTML = html;
+    }
+
+    const activePr = selectedVoucherCode ? (cachedPromotions || []).find(p => p.promo_code === selectedVoucherCode) : null;
+    const activeEv = tinhTamTinhGiamGiaVoucher(activePr, items);
+    const ft = document.getElementById('vpFooterSummary');
+    if (ft) {
+        ft.innerHTML = activePr && activeEv.ok
+            ? `Đang áp dụng <b class="text-success font-monospace">${activePr.promo_code}</b> • Tiết kiệm <b class="text-danger">-${vnd(activeEv.discount)}</b>`
+            : `Có <b class="text-success">${eligibleList.length}</b> mã đủ điều kiện cho giỏ hàng này`;
+    }
+}
+
 /** [CHỨC NĂNG] Chọn mã Voucher áp dụng khi thanh toán và cập nhật lại số tiền thực trả */
 function chonMaVoucherThanhToan(code) {
     selectedVoucherCode = code || '';
@@ -764,44 +1096,35 @@ function hienThiNoiDungGioHang() {
         savedAddrWrap.style.display = 'none';
     }
 
-    // Voucher 3 loại (đồng bộ theo selectedVoucherCode, không bao giờ tự reset về SALE10)
+    // Voucher gọn 1 dòng chuẩn Shopee (không xổ dài che hóa đơn)
     const selectedItems = items.filter(i => selectedCartKeys.has(i.key));
-    const promoSel = document.getElementById('cartPromoSelect');
     if (selectedVoucherCode && !cachedPromotions.some(p => p.promo_code === selectedVoucherCode)) {
         selectedVoucherCode = '';
     }
-    if (document.activeElement !== promoSel) {
-        const gOrder = cachedPromotions.filter(p => layNhanKieuVoucher(p).key === 'ORDER_TOTAL');
-        const gProd = cachedPromotions.filter(p => layNhanKieuVoucher(p).key === 'PRODUCT');
-        const gCombo = cachedPromotions.filter(p => ['COMBO_QTY', 'NO_CONDITION'].includes(layNhanKieuVoucher(p).key));
-        const renderOptGroup = (label, arr) => {
-            if (arr.length === 0) return '';
-            return `<optgroup label="${label}">` + arr.map(pr => {
-                const meta = layNhanKieuVoucher(pr);
-                const ev = tinhTamTinhGiamGiaVoucher(pr, selectedItems);
-                return `<option value="${pr.promo_code}" ${selectedVoucherCode === pr.promo_code ? 'selected' : ''}>${pr.promo_code} (-${pr.discount_percent}%) • ${meta.badge} ${ev.ok ? '✓' : '(Chưa đủ ĐK)'}</option>`;
-            }).join('') + `</optgroup>`;
-        };
-        const campLabel = (cachedCampaigns && cachedCampaigns[0]) ? ` [${cachedCampaigns[0].campaign_code}]` : '';
-        promoSel.innerHTML = `<option value="">-- Không áp dụng Voucher${campLabel} --</option>` +
-            renderOptGroup('Kiểu 1: Theo Tổng tiền đơn hàng', gOrder) +
-            renderOptGroup('Kiểu 2: Theo Sản phẩm / Danh mục', gProd) +
-            renderOptGroup('Kiểu 3: Combo số lượng & Toàn sàn', gCombo);
-    }
-    document.getElementById('btnClearWebVoucher').style.display = selectedVoucherCode ? 'inline-block' : 'none';
-    document.getElementById('cartQuickVoucherChips').innerHTML = cachedPromotions.map(pr => {
-        const active = selectedVoucherCode === pr.promo_code;
-        const ev = tinhTamTinhGiamGiaVoucher(pr, selectedItems);
-        return `<button type="button" class="btn btn-sm py-0 px-2 rounded-pill ${active ? 'btn-success text-white' : (ev.ok ? 'btn-outline-success' : 'btn-outline-secondary')}" style="font-size:0.7rem;" onclick="chonMaVoucherThanhToan('${active ? '' : pr.promo_code}')">${pr.promo_code} (-${pr.discount_percent}%)</button>`;
-    }).join('');
+    const eligibleCount = (cachedPromotions || []).filter(pr => tinhTamTinhGiamGiaVoucher(pr, selectedItems).ok).length;
+    const clearBtn = document.getElementById('btnClearWebVoucher');
+    if (clearBtn) clearBtn.style.display = selectedVoucherCode ? 'inline-block' : 'none';
 
     // Tính tổng tiền
     const subtotal = selectedItems.reduce((s, i) => s + i.price * i.quantity, 0);
     const activePromo = selectedVoucherCode ? cachedPromotions.find(p => p.promo_code === selectedVoucherCode) : null;
     const evalRes = tinhTamTinhGiamGiaVoucher(activePromo, selectedItems);
+
+    const lblBar = document.getElementById('lblSelectedVoucherBar');
+    if (lblBar) {
+        if (activePromo && evalRes.ok) {
+            lblBar.innerHTML = `<span class="text-success font-monospace">${activePromo.promo_code}</span> (-${activePromo.discount_percent}%) • <span class="text-danger">-${vnd(evalRes.discount)}</span>`;
+        } else if (activePromo && !evalRes.ok) {
+            lblBar.innerHTML = `<span class="text-danger font-monospace">${activePromo.promo_code}</span> (Chưa đủ ĐK)`;
+        } else {
+            lblBar.innerText = eligibleCount > 0 ? `Có ${eligibleCount} mã Voucher đủ điều kiện` : 'Chọn hoặc nhập mã Voucher';
+        }
+    }
     const hintEl = document.getElementById('cartVoucherHint');
-    hintEl.className = 'small fw-semibold ' + (activePromo ? (evalRes.ok ? 'text-success' : 'text-danger') : 'text-muted');
-    hintEl.innerText = evalRes.msg;
+    if (hintEl) {
+        hintEl.className = 'text-truncate ' + (activePromo ? (evalRes.ok ? 'text-success fw-semibold' : 'text-danger fw-semibold') : 'text-muted');
+        hintEl.innerText = activePromo ? evalRes.msg : `Tổng ${(cachedCampaigns || []).length} chương trình KM • Bấm để chọn mã giảm nhiều nhất`;
+    }
 
     document.getElementById('lblSummarySelectedCount').innerText = `${selectedItems.length}/${items.length} món`;
     document.getElementById('lblSummarySubtotal').innerText = vnd(subtotal);

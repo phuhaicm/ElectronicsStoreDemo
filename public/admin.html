@@ -19,7 +19,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
-    <link rel="stylesheet" href="/css/admin.css">
+    <link rel="stylesheet" href="/css/admin.css?v=20261213">
 </head>
 
 <body>
@@ -542,13 +542,22 @@
                 <!-- TAB 2: QUẢN LÝ HÓA ĐƠN MASTER-DETAIL CHUẨN ẢNH MẪU 3 (CÓ PHÂN TRANG, VIỀN ĐEN DÒNG CHỌN, C1 & PDF) -->
                 <!-- ============================================================= -->
                 <div id="tab-order" class="admin-tab" style="display:none;">
-                    <!-- Thanh Bộ Lọc & Tổng Hợp Bộ Lọc Kiểu Ảnh Mẫu 3 -->
+                    <!-- Thanh Bộ Lọc & Tìm Kiếm Nâng Cao Hóa Đơn (Chuẩn Đẹp - SQL WHERE AND/OR/>/<) -->
                     <div class="sz-filter-card">
-                        <div class="row g-2 align-items-center mb-3">
-                            <div class="col-md-3 col-6">
+                        <div class="row g-2 align-items-center">
+                            <div class="col-xl-4 col-md-5 col-12">
+                                <div class="input-group input-group-sm">
+                                    <span class="input-group-text bg-white text-success border-end-0"><i
+                                            class="fa-solid fa-magnifying-glass"></i></span>
+                                    <input type="text" class="form-control border-start-0" id="txtSearchOrder"
+                                        placeholder="Tìm mã hóa đơn, tên khách hàng, sản phẩm, mã Voucher..."
+                                        oninput="locDanhSachHoaDon()">
+                                </div>
+                            </div>
+                            <div class="col-xl-3 col-md-3 col-6">
                                 <select class="form-select form-select-sm fw-semibold" id="ordFilterStatus"
                                     onchange="locDanhSachHoaDon()">
-                                    <option value="ALL" selected>Mặc định (Tất cả trạng thái)</option>
+                                    <option value="ALL" selected>Tất cả trạng thái đơn</option>
                                     <option value="Chờ xác nhận">Chờ xác nhận (C1)</option>
                                     <option value="Đã xác nhận">Đã xác nhận</option>
                                     <option value="Đang giao hàng">Đang giao hàng</option>
@@ -556,41 +565,180 @@
                                     <option value="Đã hủy">Đã hủy</option>
                                 </select>
                             </div>
-                            <div class="col-md-3 col-6">
+                            <div class="col-xl-3 col-md-2 col-6">
                                 <select class="form-select form-select-sm fw-semibold" id="ordSortSelect"
                                     onchange="locDanhSachHoaDon()">
                                     <option value="newest" selected>Mới nhất → Cũ nhất</option>
-                                    <option value="amount_desc">Giá trị: Cao → Thấp</option>
-                                    <option value="amount_asc">Giá trị: Thấp → Cao</option>
+                                    <option value="oldest">Cũ nhất → Mới nhất</option>
+                                    <option value="amount_desc">Thực thu: Cao → Thấp</option>
+                                    <option value="amount_asc">Thực thu: Thấp → Cao</option>
                                     <option value="code_asc">Mã hóa đơn: A → Z</option>
                                 </select>
                             </div>
-                            <div class="col-md-6 col-12">
-                                <div class="input-group input-group-sm">
-                                    <span class="input-group-text bg-white text-muted border-end-0"><i
-                                            class="fa-solid fa-magnifying-glass"></i></span>
-                                    <input type="text" class="form-control border-start-0" id="txtSearchOrder"
-                                        placeholder="Tìm nâng cao (AND / OR / > / <): mã HĐ, khách, tien > 30tr & Hoàn thành..."
-                                        oninput="locDanhSachHoaDon()">
+                            <div class="col-xl-2 col-md-2 col-12 d-flex justify-content-end">
+                                <button type="button" class="btn-adv-toggle open w-100 justify-content-center"
+                                    id="btnToggleOrderAdv" onclick="batTatKhungLocHoaDon()">
+                                    <i class="fa-solid fa-sliders"></i>
+                                    <span>Lọc nâng cao</span>
+                                    <span class="badge rounded-pill bg-warning text-dark" id="badgeOrderAdvCount"
+                                        style="display:none;">0</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- KHUNG BỘ LỌC NÂNG CAO HÓA ĐƠN (GỢI Ý PHỔ BIẾN + AND / OR / KHOẢNG TIỀN / THÁNG-QUÝ-NĂM / NGÀY / KHU VỰC / VOUCHER) -->
+                        <div class="adv-filter-panel" id="orderAdvFilterPanel">
+                            <!-- Dải tùy chọn tìm kiếm nâng cao phổ biến 1 chạm -->
+                            <div class="d-flex flex-wrap align-items-center gap-1 pb-2 mb-2 border-bottom">
+                                <span class="small fw-bold text-secondary me-1"><i class="fa-solid fa-bolt text-warning me-1"></i>Lọc nhanh phổ biến:</span>
+                                <span class="adv-pill-check" onclick="apDungMauLocHoaDon('over30_done')">Đơn &gt; 30 triệu &amp; Hoàn thành</span>
+                                <span class="adv-pill-check" onclick="apDungMauLocHoaDon('q4_2026')">Quý 4 / 2026</span>
+                                <span class="adv-pill-check" onclick="apDungMauLocHoaDon('has_voucher')">Có dùng Voucher</span>
+                                <span class="adv-pill-check" onclick="apDungMauLocHoaDon('hcm_or_hn')">TP.HCM hoặc Hà Nội</span>
+                                <span class="adv-pill-check" onclick="apDungMauLocHoaDon('pending_c1')">Chờ xác nhận (C1)</span>
+                                <span class="adv-pill-check" onclick="apDungMauLocHoaDon('bank_or_momo')">Chuyển khoản hoặc MoMo</span>
+                            </div>
+
+                            <div class="row g-2 align-items-end mb-2">
+                                <div class="col-xl-3 col-md-4 col-6">
+                                    <label class="adv-filter-label">Khoảng thực thu (VNĐ)</label>
+                                    <div class="input-group input-group-sm">
+                                        <input type="number" class="form-control" id="ordMinAmount"
+                                            placeholder="Từ (VD: 15000000)" min="0" step="1000000"
+                                            onchange="locDanhSachHoaDon()">
+                                        <span class="input-group-text bg-white px-2 text-muted">–</span>
+                                        <input type="number" class="form-control" id="ordMaxAmount"
+                                            placeholder="Đến" min="0" step="1000000"
+                                            onchange="locDanhSachHoaDon()">
+                                    </div>
+                                </div>
+                                <div class="col-xl-2 col-md-3 col-6">
+                                    <label class="adv-filter-label">Mức tiền nhanh</label>
+                                    <select class="form-select form-select-sm" id="ordPricePreset"
+                                        onchange="chonMucTienHoaDonNhanh(this.value)">
+                                        <option value="">Tất cả mức tiền</option>
+                                        <option value="0-15000000">Dưới 15 triệu</option>
+                                        <option value="15000000-30000000">15 – 30 triệu</option>
+                                        <option value="30000000-50000000">30 – 50 triệu</option>
+                                        <option value="50000000-">Trên 50 triệu</option>
+                                    </select>
+                                </div>
+                                <div class="col-xl-3 col-md-5 col-12">
+                                    <label class="adv-filter-label">Năm • Quý • Tháng</label>
+                                    <div class="d-flex gap-1">
+                                        <select class="form-select form-select-sm" id="ordFilterYear"
+                                            onchange="locDanhSachHoaDon()">
+                                            <option value="ALL">Mọi năm</option>
+                                            <option value="2026">2026</option>
+                                            <option value="2025">2025</option>
+                                            <option value="2024">2024</option>
+                                        </select>
+                                        <select class="form-select form-select-sm" id="ordFilterQuarter"
+                                            onchange="locDanhSachHoaDon()">
+                                            <option value="ALL">Mọi quý</option>
+                                            <option value="1">Quý 1</option>
+                                            <option value="2">Quý 2</option>
+                                            <option value="3">Quý 3</option>
+                                            <option value="4">Quý 4</option>
+                                        </select>
+                                        <select class="form-select form-select-sm" id="ordFilterMonth"
+                                            onchange="locDanhSachHoaDon()">
+                                            <option value="ALL">Mọi tháng</option>
+                                            <option value="1">Tháng 1</option>
+                                            <option value="2">Tháng 2</option>
+                                            <option value="3">Tháng 3</option>
+                                            <option value="4">Tháng 4</option>
+                                            <option value="5">Tháng 5</option>
+                                            <option value="6">Tháng 6</option>
+                                            <option value="7">Tháng 7</option>
+                                            <option value="8">Tháng 8</option>
+                                            <option value="9">Tháng 9</option>
+                                            <option value="10">Tháng 10</option>
+                                            <option value="11">Tháng 11</option>
+                                            <option value="12">Tháng 12</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="col-xl-2 col-md-6 col-6">
+                                    <label class="adv-filter-label">Từ ngày – Đến ngày</label>
+                                    <div class="input-group input-group-sm">
+                                        <input type="date" class="form-control" id="ordDateFrom"
+                                            onchange="locDanhSachHoaDon()">
+                                        <input type="date" class="form-control" id="ordDateTo"
+                                            onchange="locDanhSachHoaDon()">
+                                    </div>
+                                </div>
+                                <div class="col-xl-2 col-md-6 col-6">
+                                    <label class="adv-filter-label">Kết hợp điều kiện</label>
+                                    <div class="adv-logic-switch w-100 justify-content-between">
+                                        <button type="button" class="adv-logic-btn active flex-grow-1"
+                                            id="btnOrdLogicAnd" onclick="chonCheDoGhepLocHoaDon('AND')">VÀ (AND)</button>
+                                        <button type="button" class="adv-logic-btn flex-grow-1" id="btnOrdLogicOr"
+                                            onclick="chonCheDoGhepLocHoaDon('OR')">HOẶC (OR)</button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="row g-2 align-items-end">
+                                <div class="col-xl-3 col-md-4 col-6">
+                                    <label class="adv-filter-label">Phương thức thanh toán</label>
+                                    <select class="form-select form-select-sm" id="ordFilterPayment"
+                                        onchange="locDanhSachHoaDon()">
+                                        <option value="ALL">Tất cả hình thức thanh toán</option>
+                                        <option value="COD">Thanh toán khi nhận hàng (COD)</option>
+                                        <option value="Chuyển khoản">Chuyển khoản Ngân hàng</option>
+                                        <option value="MoMo">Ví MoMo</option>
+                                        <option value="VNPay">VNPay QR</option>
+                                        <option value="Chuyển khoản,MoMo">Chuyển khoản hoặc Ví MoMo</option>
+                                    </select>
+                                </div>
+                                <div class="col-xl-3 col-md-4 col-6">
+                                    <label class="adv-filter-label">Ưu đãi / Voucher</label>
+                                    <select class="form-select form-select-sm" id="ordFilterVoucher"
+                                        onchange="locDanhSachHoaDon()">
+                                        <option value="ALL">Tất cả hóa đơn</option>
+                                        <option value="HAS_VOUCHER">Có áp dụng Voucher</option>
+                                        <option value="NO_VOUCHER">Không dùng Voucher</option>
+                                    </select>
+                                </div>
+                                <div class="col-xl-6 col-md-4 col-12">
+                                    <label class="adv-filter-label">Khu vực giao hàng (Chọn nhiều = HOẶC / OR)</label>
+                                    <div class="d-flex flex-wrap gap-1" id="ordRegionPills">
+                                        <span class="adv-pill-check" data-region="TP.HCM"
+                                            onclick="batTatKhuVucLocHoaDon(this, 'TP.HCM')"><i
+                                                class="fa-solid fa-location-dot text-danger"></i> TP.HCM</span>
+                                        <span class="adv-pill-check" data-region="Hà Nội"
+                                            onclick="batTatKhuVucLocHoaDon(this, 'Hà Nội')"><i
+                                                class="fa-solid fa-location-dot text-danger"></i> Hà Nội</span>
+                                        <span class="adv-pill-check" data-region="Đà Nẵng"
+                                            onclick="batTatKhuVucLocHoaDon(this, 'Đà Nẵng')"><i
+                                                class="fa-solid fa-location-dot text-danger"></i> Đà Nẵng</span>
+                                        <span class="adv-pill-check" data-region="Cần Thơ"
+                                            onclick="batTatKhuVucLocHoaDon(this, 'Cần Thơ')"><i
+                                                class="fa-solid fa-location-dot text-danger"></i> Cần Thơ</span>
+                                    </div>
                                 </div>
                             </div>
                         </div>
 
+                        <!-- Thẻ hiển thị các điều kiện lọc đang bật -->
+                        <div class="d-flex flex-wrap gap-1 mb-2" id="orderActiveFilterChips" style="display:none !important;"></div>
+
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2 border-top">
                             <div class="small text-secondary">
-                                Tổng của bộ lọc <strong class="text-success fs-6 ms-1" id="lblOrderFilterTotal">0
+                                Tổng thực thu bộ lọc <strong class="text-success fs-6 ms-1" id="lblOrderFilterTotal">0
                                     ₫</strong>
                                 <span class="text-muted ms-1" id="badgeTotalOrderCount">(0 hóa đơn)</span>
                             </div>
                             <div class="d-flex flex-wrap align-items-center gap-2">
                                 <button type="button" class="btn btn-success btn-sm rounded-3 fw-bold px-3"
                                     onclick="locDanhSachHoaDon()">
-                                    Lọc
+                                    <i class="fa-solid fa-filter me-1"></i>Áp dụng lọc
                                 </button>
                                 <button type="button"
                                     class="btn btn-outline-secondary btn-sm rounded-3 fw-semibold px-3"
                                     onclick="xoaBoLocHoaDon()">
-                                    Xóa lọc
+                                    <i class="fa-solid fa-rotate-left me-1"></i>Đặt lại
                                 </button>
                                 <button type="button" class="btn btn-outline-success btn-sm rounded-3 fw-semibold px-3"
                                     onclick="duyetTatCaDonChoXacNhan()">
@@ -730,33 +878,76 @@
                                     <span class="topbar-pill-tag" id="lblSearchPerf">Hiển thị tất cả sản phẩm</span>
                                 </div>
 
-                                <div class="p-2 rounded-4 border mb-3"
-                                    style="background:#f9fefb; border-color:#d1fae5 !important;">
-                                    <div class="input-group input-group-sm mb-2">
-                                        <span class="input-group-text bg-white border-end-0"><i
-                                                class="fa-solid fa-magnifying-glass text-success"></i></span>
-                                        <input type="text" class="form-control border-start-0" id="txtAdvSearch"
-                                            placeholder="Tìm tên hoặc biểu thức: gia < 30000000 & ton > 5, Laptop || Smartphone..."
-                                            oninput="timKiemSanPhamBangSQL()">
-                                        <button class="btn btn-outline-secondary" type="button"
-                                            onclick="xoaTimKiemSanPham()">Xóa lọc</button>
+                                <div class="adv-filter-panel mt-0 mb-3">
+                                    <div class="row g-2 align-items-center mb-2">
+                                        <div class="col-md-7">
+                                            <div class="input-group input-group-sm">
+                                                <span class="input-group-text bg-white border-end-0"><i
+                                                        class="fa-solid fa-magnifying-glass text-success"></i></span>
+                                                <input type="text" class="form-control border-start-0" id="txtAdvSearch"
+                                                    placeholder="Tìm tên thiết bị, thương hiệu, nhà cung cấp..."
+                                                    oninput="timKiemSanPhamBangSQL()">
+                                            </div>
+                                        </div>
+                                        <div class="col-md-5 d-flex justify-content-end gap-2">
+                                            <div class="adv-logic-switch">
+                                                <button type="button" class="adv-logic-btn active" id="btnProdLogicAnd"
+                                                    onclick="chonCheDoGhepLocSanPham('AND')">Khớp tất cả (VÀ)</button>
+                                                <button type="button" class="adv-logic-btn" id="btnProdLogicOr"
+                                                    onclick="chonCheDoGhepLocSanPham('OR')">Bất kỳ (HOẶC)</button>
+                                            </div>
+                                            <button class="btn btn-outline-secondary btn-sm rounded-3 fw-semibold"
+                                                type="button" onclick="xoaTimKiemSanPham()">Đặt lại</button>
+                                        </div>
                                     </div>
-                                    <div class="d-flex flex-wrap align-items-center gap-1">
-                                        <small class="text-muted fw-bold me-1">Lọc nhanh:</small>
-                                        <span class="filter-tag active" onclick="dienNhanhTuKhoaSanPham('')">Tất
-                                            cả</span>
-                                        <span class="filter-tag" onclick="dienNhanhTuKhoaSanPham('gia < 28000000')">gia
-                                            &lt;
-                                            28tr</span>
-                                        <span class="filter-tag"
-                                            onclick="dienNhanhTuKhoaSanPham('Laptop & ton >= 5')">Laptop
-                                            &amp; ton &gt;= 5</span>
-                                        <span class="filter-tag"
-                                            onclick="dienNhanhTuKhoaSanPham('Smartphone || Laptop')">Smartphone ||
-                                            Laptop</span>
-                                        <span class="filter-tag" onclick="dienNhanhTuKhoaSanPham('gia = 0')">Chưa định
-                                            giá (gia =
-                                            0)</span>
+                                    <div class="row g-2 align-items-end mb-2">
+                                        <div class="col-md-5 col-6">
+                                            <label class="adv-filter-label">Mức giá bán</label>
+                                            <select class="form-select form-select-sm" id="prodFilterPricePreset"
+                                                onchange="timKiemSanPhamBangSQL()">
+                                                <option value="">Tất cả mức giá</option>
+                                                <option value="0-10000000">Dưới 10 triệu</option>
+                                                <option value="10000000-20000000">10 – 20 triệu</option>
+                                                <option value="20000000-30000000">20 – 30 triệu</option>
+                                                <option value="30000000-">Trên 30 triệu</option>
+                                                <option value="ZERO">Chưa định giá (0 ₫)</option>
+                                            </select>
+                                        </div>
+                                        <div class="col-md-4 col-6">
+                                            <label class="adv-filter-label">Tình trạng tồn kho</label>
+                                            <select class="form-select form-select-sm" id="prodFilterMinStock"
+                                                onchange="timKiemSanPhamBangSQL()">
+                                                <option value="">Tất cả tồn kho</option>
+                                                <option value="1">Còn hàng (&gt; 0 máy)</option>
+                                                <option value="5">Sẵn nhiều (≥ 5 máy)</option>
+                                                <option value="10">Kho dồi dào (≥ 10 máy)</option>
+                                            </select>
+                                        </div>
+                                        <div class="col-md-3 col-12">
+                                            <label class="adv-filter-label">Sắp xếp</label>
+                                            <select class="form-select form-select-sm" id="prodFilterSort"
+                                                onchange="timKiemSanPhamBangSQL()">
+                                                <option value="newest">Mới nhất</option>
+                                                <option value="price_asc">Giá tăng dần</option>
+                                                <option value="price_desc">Giá giảm dần</option>
+                                                <option value="name">Tên A → Z</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label class="adv-filter-label">Danh mục (Chọn nhiều = HOẶC / OR)</label>
+                                        <div class="d-flex flex-wrap gap-1" id="prodAdminCatPills">
+                                            <span class="adv-pill-check" data-cat="Smartphone"
+                                                onclick="batTatDanhMucLocAdmin(this, 'Smartphone')">📱 Smartphone</span>
+                                            <span class="adv-pill-check" data-cat="Laptop"
+                                                onclick="batTatDanhMucLocAdmin(this, 'Laptop')">💻 Laptop</span>
+                                            <span class="adv-pill-check" data-cat="Tablet"
+                                                onclick="batTatDanhMucLocAdmin(this, 'Tablet')">📲 Tablet</span>
+                                            <span class="adv-pill-check" data-cat="Linh kiện PC"
+                                                onclick="batTatDanhMucLocAdmin(this, 'Linh kiện PC')">🖥️ Linh kiện PC</span>
+                                            <span class="adv-pill-check" data-cat="Phụ kiện"
+                                                onclick="batTatDanhMucLocAdmin(this, 'Phụ kiện')">🎧 Phụ kiện</span>
+                                        </div>
                                     </div>
                                 </div>
 
@@ -1259,36 +1450,77 @@
                                     <span class="topbar-pill-tag m-0" id="lblUserSearchPerf">Tất cả tài khoản</span>
                                 </div>
 
-                                <!-- Thanh Tìm Kiếm Nâng Cao Khách Hàng: hỗ trợ AND / OR / > / < / hoặc / và -->
-                                <div class="p-2 rounded-4 border mb-3"
-                                    style="background:#f9fefb; border-color:#d1fae5 !important;">
-                                    <div class="input-group input-group-sm mb-2">
-                                        <span class="input-group-text bg-white border-end-0"><i
-                                                class="fa-solid fa-magnifying-glass text-success"></i></span>
-                                        <input type="text" class="form-control border-start-0" id="txtUserAdvSearch"
-                                            placeholder="VD: tìm khách hàng ở tphcm hoặc hà nội | tphcm AND chi > 20tr | don >= 2..."
-                                            oninput="timKiemKhachHang()">
-                                        <button class="btn btn-outline-secondary" type="button"
-                                            onclick="dienNhanhTuKhoaKhachHang('')">Xóa lọc</button>
+                                <!-- Bộ Lọc Nâng Cao Khách Hàng (Khu vực OR + Chi tiêu HAVING >= + Số đơn >=) -->
+                                <div class="adv-filter-panel mt-0 mb-3">
+                                    <div class="row g-2 align-items-center mb-2">
+                                        <div class="col-md-7">
+                                            <div class="input-group input-group-sm">
+                                                <span class="input-group-text bg-white border-end-0"><i
+                                                        class="fa-solid fa-magnifying-glass text-success"></i></span>
+                                                <input type="text" class="form-control border-start-0"
+                                                    id="txtUserAdvSearch"
+                                                    placeholder="Tìm họ tên, tên đăng nhập, số điện thoại, địa chỉ..."
+                                                    oninput="timKiemKhachHang()">
+                                            </div>
+                                        </div>
+                                        <div class="col-md-5 d-flex justify-content-end gap-2">
+                                            <div class="adv-logic-switch">
+                                                <button type="button" class="adv-logic-btn active" id="btnUserLogicAnd"
+                                                    onclick="chonCheDoGhepLocKhachHang('AND')">Khớp tất cả (VÀ)</button>
+                                                <button type="button" class="adv-logic-btn" id="btnUserLogicOr"
+                                                    onclick="chonCheDoGhepLocKhachHang('OR')">Bất kỳ (HOẶC)</button>
+                                            </div>
+                                            <button class="btn btn-outline-secondary btn-sm rounded-3 fw-semibold"
+                                                type="button" onclick="xoaBoLocKhachHang()">Đặt lại</button>
+                                        </div>
                                     </div>
-                                    <div class="d-flex flex-wrap align-items-center gap-1">
-                                        <small class="text-muted fw-bold me-1">Mẫu tìm kiếm:</small>
-                                        <span class="filter-tag active" onclick="dienNhanhTuKhoaKhachHang('')">Tất
-                                            cả</span>
-                                        <span class="filter-tag"
-                                            onclick="dienNhanhTuKhoaKhachHang('tìm khách hàng ở tphcm hoặc hà nội')">tphcm
-                                            hoặc
-                                            hà nội</span>
-                                        <span class="filter-tag"
-                                            onclick="dienNhanhTuKhoaKhachHang('tphcm AND chi > 20tr')">tphcm AND chi
-                                            &gt;
-                                            20tr</span>
-                                        <span class="filter-tag" onclick="dienNhanhTuKhoaKhachHang('don >= 2')">don
-                                            &gt;=
-                                            2</span>
-                                        <span class="filter-tag"
-                                            onclick="dienNhanhTuKhoaKhachHang('Đà Nẵng OR Cần Thơ')">Đà
-                                            Nẵng OR Cần Thơ</span>
+                                    <div class="row g-2 align-items-end mb-2">
+                                        <div class="col-md-4 col-6">
+                                            <label class="adv-filter-label">Tổng chi tiêu (HAVING SUM)</label>
+                                            <select class="form-select form-select-sm" id="userFilterMinSpent"
+                                                onchange="timKiemKhachHang()">
+                                                <option value="">Tất cả mức chi tiêu</option>
+                                                <option value="10000000">Từ 10 triệu trở lên</option>
+                                                <option value="20000000">Từ 20 triệu trở lên</option>
+                                                <option value="50000000">Khách VIP (≥ 50 triệu)</option>
+                                            </select>
+                                        </div>
+                                        <div class="col-md-4 col-6">
+                                            <label class="adv-filter-label">Số đơn đã mua (HAVING COUNT)</label>
+                                            <select class="form-select form-select-sm" id="userFilterMinOrders"
+                                                onchange="timKiemKhachHang()">
+                                                <option value="">Tất cả số đơn</option>
+                                                <option value="1">Đã mua từ 1 đơn</option>
+                                                <option value="2">Khách thân thiết (≥ 2 đơn)</option>
+                                                <option value="3">Mua thường xuyên (≥ 3 đơn)</option>
+                                            </select>
+                                        </div>
+                                        <div class="col-md-4 col-12">
+                                            <label class="adv-filter-label">Vai trò tài khoản</label>
+                                            <select class="form-select form-select-sm" id="userFilterRole"
+                                                onchange="timKiemKhachHang()">
+                                                <option value="ALL">Tất cả vai trò</option>
+                                                <option value="Customer">Khách hàng (Customer)</option>
+                                                <option value="Admin">Quản trị viên (Admin)</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label class="adv-filter-label">Tỉnh / Thành phố (Chọn nhiều = HOẶC / OR — VD: TP.HCM hoặc Hà Nội)</label>
+                                        <div class="d-flex flex-wrap gap-1" id="userRegionPills">
+                                            <span class="adv-pill-check" data-region="TP.HCM"
+                                                onclick="batTatKhuVucLocKhachHang(this, 'TP.HCM')"><i
+                                                    class="fa-solid fa-location-dot text-danger"></i> TP.HCM</span>
+                                            <span class="adv-pill-check" data-region="Hà Nội"
+                                                onclick="batTatKhuVucLocKhachHang(this, 'Hà Nội')"><i
+                                                    class="fa-solid fa-location-dot text-danger"></i> Hà Nội</span>
+                                            <span class="adv-pill-check" data-region="Đà Nẵng"
+                                                onclick="batTatKhuVucLocKhachHang(this, 'Đà Nẵng')"><i
+                                                    class="fa-solid fa-location-dot text-danger"></i> Đà Nẵng</span>
+                                            <span class="adv-pill-check" data-region="Cần Thơ"
+                                                onclick="batTatKhuVucLocKhachHang(this, 'Cần Thơ')"><i
+                                                    class="fa-solid fa-location-dot text-danger"></i> Cần Thơ</span>
+                                        </div>
                                     </div>
                                 </div>
 
@@ -1464,7 +1696,7 @@
     <!-- Bootstrap JS -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 
-    <script src="/js/admin.js"></script>
+    <script src="/js/admin.js?v=20261213"></script>
 </body>
 
 </html>

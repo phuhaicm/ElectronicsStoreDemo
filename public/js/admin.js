@@ -563,15 +563,14 @@ async function taiThongKeTuSQL() {
     }
 }
 
-/** [CHỨC NĂNG] Khi người dùng thay đổi bộ lọc thống kê -> gọi SQL /api/admin/stats/sql và vẽ lại giao diện */
-function khiDoiBoLocThongKe() {
+/** [CHỨC NĂNG] Khi người dùng thay đổi bộ lọc thống kê -> chờ SQL /api/admin/stats/sql trả về rồi mới vẽ bảng & biểu đồ */
+async function khiDoiBoLocThongKe() {
     dongBoHienThiBoLocThongKe();
     const chartSel = document.getElementById('statChartTypeSelect');
     if (chartSel) {
         currentChartMode = chartSel.value;
     }
-    // Gọi SQL Thống kê từ server song song với cập nhật giao diện mượt mà
-    taiThongKeTuSQL();
+    await taiThongKeTuSQL();
     hienThiThongKeVaBieuDo4Quy();
 }
 
@@ -680,15 +679,52 @@ function hienThiThongKeVaBieuDo4Quy() {
         if (mb) bucketIncome[mb.key] += Number(o.final_amount) || 0;
     });
 
-    // Lấy thống kê Sản phẩm 4 Quý trực tiếp từ SQL (hoặc đồng bộ kỳ tùy chọn)
+    // Tính giá trị doanh thu theo đúng từng cột kỳ win.buckets (Tháng / Quý / 3T / 6T / 9T / 3 Năm / Khoảng ngày)
+    const prodBucketsMap = {};
+    (cachedProducts || []).forEach(p => {
+        prodBucketsMap[p.product_id] = {};
+        win.buckets.forEach(b => { prodBucketsMap[p.product_id][b.key] = 0; });
+    });
+    periodOrders.forEach(o => {
+        const dt = chuyenChuoiNgayGio(o.created_at);
+        if (!dt) return;
+        const mb = win.buckets.find(b => b.match(dt));
+        if (!mb) return;
+        const rawOrderTotal = Number(o.total_amount) || 0;
+        const netOrderFinal = Number(o.final_amount) || 0;
+        const details = (o.details && o.details.length > 0) ? o.details : [];
+        details.forEach(d => {
+            const pid = Number(d.product_id) || 0;
+            if (!pid) return;
+            if (!prodBucketsMap[pid]) {
+                prodBucketsMap[pid] = {};
+                win.buckets.forEach(b => { prodBucketsMap[pid][b.key] = 0; });
+            }
+            const lineVal = Number(d.line_total) || (Number(d.unit_price || 0) * Number(d.quantity || 1));
+            const netPart = rawOrderTotal > 0 ? Math.round((lineVal / rawOrderTotal) * netOrderFinal) : lineVal;
+            prodBucketsMap[pid][mb.key] = (prodBucketsMap[pid][mb.key] || 0) + netPart;
+        });
+    });
+
+    // Lấy thống kê Sản phẩm 4 Quý trực tiếp từ SQL & gắn đầy đủ buckets cho mọi kỳ báo cáo
     const allStatsSorted = (sqlData && Array.isArray(sqlData.productStats) && sqlData.productStats.length > 0)
-        ? sqlData.productStats.map(s => ({
-            ...s,
-            Q1: Number(s.Q1) || 0, Q2: Number(s.Q2) || 0, Q3: Number(s.Q3) || 0, Q4: Number(s.Q4) || 0,
-            totalPeriod: Number(s.totalPeriod) || 0, totalQty: Number(s.totalQty) || 0,
-            buckets: { Q1: Number(s.Q1) || 0, Q2: Number(s.Q2) || 0, Q3: Number(s.Q3) || 0, Q4: Number(s.Q4) || 0 }
-        }))
-        : (cachedQuarterlyStats || []).map(s => ({ ...s, buckets: { Q1: s.Q1 || 0, Q2: s.Q2 || 0, Q3: s.Q3 || 0, Q4: s.Q4 || 0 } }));
+        ? sqlData.productStats.map(s => {
+            const bObj = {
+                Q1: Number(s.Q1) || 0, Q2: Number(s.Q2) || 0, Q3: Number(s.Q3) || 0, Q4: Number(s.Q4) || 0,
+                ...(prodBucketsMap[s.product_id] || {})
+            };
+            // Bảo đảm nếu kỳ chỉ có 1 cột (VD: Tháng riêng lẻ) thì cột đó luôn bằng totalPeriod từ SQL
+            if (win.buckets.length === 1 && !bObj[win.buckets[0].key] && Number(s.totalPeriod) > 0) {
+                bObj[win.buckets[0].key] = Number(s.totalPeriod);
+            }
+            return {
+                ...s,
+                Q1: Number(s.Q1) || 0, Q2: Number(s.Q2) || 0, Q3: Number(s.Q3) || 0, Q4: Number(s.Q4) || 0,
+                totalPeriod: Number(s.totalPeriod) || 0, totalQty: Number(s.totalQty) || 0,
+                buckets: bObj
+            };
+        })
+        : (cachedQuarterlyStats || []).map(s => ({ ...s, buckets: { Q1: s.Q1 || 0, Q2: s.Q2 || 0, Q3: s.Q3 || 0, Q4: s.Q4 || 0, ...(prodBucketsMap[s.product_id] || {}) } }));
 
     const totalUnitsSold = allStatsSorted.reduce((s, p) => s + (Number(p.totalQty) || 0), 0);
 
@@ -1509,7 +1545,106 @@ function inBaoCaoThongKe() {
     w.document.close();
 }
 
-// 4. BẢNG HÓA ĐƠN MASTER-DETAIL CHUẨN ẢNH MẪU 3 (CÓ PHÂN TRANG, VIỀN ĐEN DÒNG CHỌN, C1, SUBFORM PHẢI)
+// 4. BẢNG HÓA ĐƠN MASTER-DETAIL & BỘ LỌC NÂNG CAO SQL (AND / OR / KHOẢNG TIỀN / QUÝ / NGÀY / KHU VỰC)
+let orderFilterLogic = 'AND';
+let selectedOrderRegions = new Set();
+
+/** [CHỨC NĂNG] Bật/tắt khung Bộ lọc nâng cao trong trang Hóa đơn */
+function batTatKhungLocHoaDon() {
+    const panel = document.getElementById('orderAdvFilterPanel');
+    const btn = document.getElementById('btnToggleOrderAdv');
+    if (!panel) return;
+    const isHidden = panel.style.display === 'none';
+    panel.style.display = isHidden ? 'block' : 'none';
+    if (btn) btn.classList.toggle('open', isHidden);
+}
+
+/** [CHỨC NĂNG] Chọn chế độ ghép điều kiện lọc Hóa đơn: Khớp tất cả (AND) hoặc Khớp bất kỳ (OR) */
+function chonCheDoGhepLocHoaDon(mode) {
+    orderFilterLogic = mode === 'OR' ? 'OR' : 'AND';
+    document.getElementById('btnOrdLogicAnd')?.classList.toggle('active', orderFilterLogic === 'AND');
+    document.getElementById('btnOrdLogicOr')?.classList.toggle('active', orderFilterLogic === 'OR');
+    locDanhSachHoaDon();
+}
+
+/** [CHỨC NĂNG] Chọn nhanh mức tiền hóa đơn và tự điền vào ô Thực thu Từ – Đến */
+function chonMucTienHoaDonNhanh(preset) {
+    const minEl = document.getElementById('ordMinAmount');
+    const maxEl = document.getElementById('ordMaxAmount');
+    if (!preset) {
+        if (minEl) minEl.value = '';
+        if (maxEl) maxEl.value = '';
+    } else {
+        const [minV, maxV] = preset.split('-');
+        if (minEl) minEl.value = minV && Number(minV) > 0 ? minV : '';
+        if (maxEl) maxEl.value = maxV ? maxV : '';
+    }
+    locDanhSachHoaDon();
+}
+
+/** [CHỨC NĂNG] Chọn/bỏ chọn nhiều khu vực giao hàng (TP.HCM, Hà Nội, Đà Nẵng, Cần Thơ -> SQL OR) */
+function batTatKhuVucLocHoaDon(el, regionName) {
+    if (selectedOrderRegions.has(regionName)) {
+        selectedOrderRegions.delete(regionName);
+        el?.classList.remove('active');
+    } else {
+        selectedOrderRegions.add(regionName);
+        el?.classList.add('active');
+    }
+    locDanhSachHoaDon();
+}
+
+/** [CHỨC NĂNG] Áp dụng nhanh 1 trong 6 mẫu lọc nâng cao phổ biến cho Hóa đơn */
+function apDungMauLocHoaDon(maMau) {
+    xoaBoLocHoaDon(false);
+    if (maMau === 'over30_done') {
+        document.getElementById('ordFilterStatus').value = 'Hoàn thành';
+        document.getElementById('ordMinAmount').value = '30000000';
+        currentOrderStatusFilter = 'Hoàn thành';
+    } else if (maMau === 'q4_2026') {
+        document.getElementById('ordFilterYear').value = '2026';
+        document.getElementById('ordFilterQuarter').value = '4';
+    } else if (maMau === 'has_voucher') {
+        document.getElementById('ordFilterVoucher').value = 'HAS_VOUCHER';
+    } else if (maMau === 'hcm_or_hn') {
+        selectedOrderRegions.add('TP.HCM');
+        selectedOrderRegions.add('Hà Nội');
+        document.querySelectorAll('#ordRegionPills .adv-pill-check').forEach(p => {
+            p.classList.toggle('active', selectedOrderRegions.has(p.getAttribute('data-region')));
+        });
+    } else if (maMau === 'pending_c1') {
+        document.getElementById('ordFilterStatus').value = 'Chờ xác nhận';
+        currentOrderStatusFilter = 'Chờ xác nhận';
+    } else if (maMau === 'bank_or_momo') {
+        document.getElementById('ordFilterPayment').value = 'Chuyển khoản,MoMo';
+    }
+    locDanhSachHoaDon();
+}
+
+/** [CHỨC NĂNG] Gỡ nhanh 1 tiêu chí lọc đang bật từ thẻ chip trên thanh Hóa đơn */
+function goDieuKienLocHoaDon(type) {
+    if (type === 'status') { currentOrderStatusFilter = 'ALL'; const e = document.getElementById('ordFilterStatus'); if (e) e.value = 'ALL'; }
+    if (type === 'amount') {
+        const mn = document.getElementById('ordMinAmount'); const mx = document.getElementById('ordMaxAmount'); const pr = document.getElementById('ordPricePreset');
+        if (mn) mn.value = ''; if (mx) mx.value = ''; if (pr) pr.value = '';
+    }
+    if (type === 'period') {
+        const y = document.getElementById('ordFilterYear'); const q = document.getElementById('ordFilterQuarter'); const m = document.getElementById('ordFilterMonth');
+        if (y) y.value = 'ALL'; if (q) q.value = 'ALL'; if (m) m.value = 'ALL';
+    }
+    if (type === 'dates') {
+        const df = document.getElementById('ordDateFrom'); const dt = document.getElementById('ordDateTo');
+        if (df) df.value = ''; if (dt) dt.value = '';
+    }
+    if (type === 'payment') { const e = document.getElementById('ordFilterPayment'); if (e) e.value = 'ALL'; }
+    if (type === 'voucher') { const e = document.getElementById('ordFilterVoucher'); if (e) e.value = 'ALL'; }
+    if (type === 'regions') {
+        selectedOrderRegions.clear();
+        document.querySelectorAll('#ordRegionPills .adv-pill-check').forEach(p => p.classList.remove('active'));
+    }
+    locDanhSachHoaDon();
+}
+
 /** [CHỨC NĂNG] Lọc danh sách hóa đơn theo trạng thái (Chờ xác nhận, Đã xác nhận, Đang giao, Hoàn thành, Đã hủy) */
 function chonLocTrangThaiHoaDon(status, el) {
     currentOrderStatusFilter = status;
@@ -1528,16 +1663,25 @@ function locDanhSachHoaDon() {
 }
 
 /** [CHỨC NĂNG] Xóa toàn bộ bộ lọc hóa đơn và quay về trang 1 mặc định */
-function xoaBoLocHoaDon() {
+function xoaBoLocHoaDon(tuDongVeLai = true) {
     currentOrderStatusFilter = 'ALL';
-    const stSel = document.getElementById('ordFilterStatus');
-    const sortSel = document.getElementById('ordSortSelect');
-    const kwEl = document.getElementById('txtSearchOrder');
-    if (stSel) stSel.value = 'ALL';
-    if (sortSel) sortSel.value = 'newest';
-    if (kwEl) kwEl.value = '';
+    orderFilterLogic = 'AND';
+    selectedOrderRegions.clear();
+    const idsReset = {
+        ordFilterStatus: 'ALL', ordSortSelect: 'newest', txtSearchOrder: '',
+        ordMinAmount: '', ordMaxAmount: '', ordPricePreset: '',
+        ordFilterYear: 'ALL', ordFilterQuarter: 'ALL', ordFilterMonth: 'ALL',
+        ordDateFrom: '', ordDateTo: '', ordFilterPayment: 'ALL', ordFilterVoucher: 'ALL'
+    };
+    Object.entries(idsReset).forEach(([id, val]) => {
+        const el = document.getElementById(id);
+        if (el) el.value = val;
+    });
+    document.getElementById('btnOrdLogicAnd')?.classList.add('active');
+    document.getElementById('btnOrdLogicOr')?.classList.remove('active');
+    document.querySelectorAll('#ordRegionPills .adv-pill-check').forEach(p => p.classList.remove('active'));
     orderCurrentPage = 1;
-    hienThiBangHoaDon();
+    if (tuDongVeLai) hienThiBangHoaDon();
 }
 
 /** [CHỨC NĂNG] Chuyển trang phân trang (Pagination) cho bảng danh sách hóa đơn */
@@ -1652,33 +1796,109 @@ async function hienThiBangHoaDon() {
     if (stSelVal) currentOrderStatusFilter = stSelVal;
     const sortMode = document.getElementById('ordSortSelect')?.value || 'newest';
     const rawKw = (document.getElementById('txtSearchOrder')?.value || '').trim();
+    const minAmount = (document.getElementById('ordMinAmount')?.value || '').trim();
+    const maxAmount = (document.getElementById('ordMaxAmount')?.value || '').trim();
+    const yearVal = document.getElementById('ordFilterYear')?.value || 'ALL';
+    const quarterVal = document.getElementById('ordFilterQuarter')?.value || 'ALL';
+    const monthVal = document.getElementById('ordFilterMonth')?.value || 'ALL';
+    const dateFrom = document.getElementById('ordDateFrom')?.value || '';
+    const dateTo = document.getElementById('ordDateTo')?.value || '';
+    const paymentVal = document.getElementById('ordFilterPayment')?.value || 'ALL';
+    const voucherVal = document.getElementById('ordFilterVoucher')?.value || 'ALL';
+    const regionsArr = Array.from(selectedOrderRegions);
 
+    // Hiển thị các thẻ bộ lọc đang bật & số đếm trên nút Lọc nâng cao
+    const activeChips = [];
+    if (currentOrderStatusFilter !== 'ALL') activeChips.push({ k: 'status', text: `Trạng thái: ${currentOrderStatusFilter}` });
+    if (minAmount || maxAmount) activeChips.push({ k: 'amount', text: `Thực thu: ${minAmount ? vnd(minAmount) : '0 ₫'} – ${maxAmount ? vnd(maxAmount) : '∞'}` });
+    if (yearVal !== 'ALL' || quarterVal !== 'ALL' || monthVal !== 'ALL') {
+        const parts = [];
+        if (monthVal !== 'ALL') parts.push('Tháng ' + monthVal);
+        if (quarterVal !== 'ALL') parts.push('Quý ' + quarterVal);
+        if (yearVal !== 'ALL') parts.push('Năm ' + yearVal);
+        activeChips.push({ k: 'period', text: parts.join(' • ') });
+    }
+    if (dateFrom || dateTo) activeChips.push({ k: 'dates', text: `Ngày: ${dateFrom || '...'} → ${dateTo || '...'}` });
+    if (paymentVal !== 'ALL') activeChips.push({ k: 'payment', text: `Thanh toán: ${paymentVal.replace(',', ' hoặc ')}` });
+    if (voucherVal !== 'ALL') activeChips.push({ k: 'voucher', text: voucherVal === 'HAS_VOUCHER' ? 'Có dùng Voucher' : 'Không dùng Voucher' });
+    if (regionsArr.length > 0) activeChips.push({ k: 'regions', text: `Khu vực: ${regionsArr.join(' hoặc ')}` });
+
+    const badgeAdv = document.getElementById('badgeOrderAdvCount');
+    if (badgeAdv) {
+        badgeAdv.innerText = activeChips.length;
+        badgeAdv.style.display = activeChips.length > 0 ? 'inline-block' : 'none';
+    }
+    const chipsBox = document.getElementById('orderActiveFilterChips');
+    if (chipsBox) {
+        if (activeChips.length > 0) {
+            chipsBox.style.cssText = 'display:flex !important;';
+            chipsBox.innerHTML = `<span class="small text-muted fw-bold align-self-center me-1">Đang lọc (${orderFilterLogic === 'OR' ? 'HOẶC' : 'VÀ'}):</span>` +
+                activeChips.map(c => `<span class="adv-active-chip">${c.text} <button type="button" onclick="goDieuKienLocHoaDon('${c.k}')">&times;</button></span>`).join('');
+        } else {
+            chipsBox.style.cssText = 'display:none !important;';
+            chipsBox.innerHTML = '';
+        }
+    }
+
+    const hasAnyFilter = rawKw || activeChips.length > 0 || sortMode !== 'newest';
     let sorted = null;
-    // Gọi truy vấn SQL thật khi có bộ lọc trạng thái / tìm kiếm / sắp xếp
-    if (rawKw || currentOrderStatusFilter !== 'ALL' || sortMode !== 'newest') {
+    if (hasAnyFilter) {
         try {
-            const url = `/api/admin/search/sql?entity=orders&status=${encodeURIComponent(currentOrderStatusFilter)}&sort=${encodeURIComponent(sortMode)}&q=${encodeURIComponent(rawKw)}`;
-            const res = await fetch(url);
+            const qs = new URLSearchParams({
+                entity: 'orders',
+                q: rawKw,
+                status: currentOrderStatusFilter,
+                sort: sortMode,
+                logic: orderFilterLogic,
+                payment: paymentVal,
+                voucher: voucherVal,
+                minAmount,
+                maxAmount,
+                year: yearVal,
+                quarter: quarterVal,
+                month: monthVal,
+                dateFrom,
+                dateTo,
+                regions: regionsArr.join(',')
+            });
+            const res = await fetch(`/api/admin/search/sql?${qs.toString()}`);
             const json = await res.json();
-            if (json && json.success && json.data && Array.isArray(json.data.rows)) {
+            if (json && json.success && json.data && json.data.appliedFilters && Array.isArray(json.data.rows)) {
                 sorted = json.data.rows;
             }
         } catch (e) { /* fallback RAM bên dưới */ }
     }
 
     if (!sorted) {
-        const statusFiltered = cachedOrders.filter(o => {
-            const st = o.status || 'Chờ xác nhận';
-            return currentOrderStatusFilter === 'ALL' || st === currentOrderStatusFilter;
+        sorted = (cachedOrders || []).filter(o => {
+            const checks = [];
+            if (currentOrderStatusFilter !== 'ALL') checks.push((o.status || 'Chờ xác nhận') === currentOrderStatusFilter);
+            if (minAmount) checks.push((Number(o.final_amount) || 0) >= Number(minAmount));
+            if (maxAmount) checks.push((Number(o.final_amount) || 0) <= Number(maxAmount));
+            const dt = chuyenChuoiNgayGio(o.created_at);
+            if (yearVal !== 'ALL') checks.push(dt && dt.getFullYear() === Number(yearVal));
+            if (quarterVal !== 'ALL') checks.push(dt && (Math.floor(dt.getMonth() / 3) + 1) === Number(quarterVal));
+            if (monthVal !== 'ALL') checks.push(dt && (dt.getMonth() + 1) === Number(monthVal));
+            if (dateFrom) checks.push((o.created_at || '') >= `${dateFrom} 00:00:00`);
+            if (dateTo) checks.push((o.created_at || '') <= `${dateTo} 23:59:59`);
+            if (paymentVal !== 'ALL') {
+                const pms = paymentVal.split(',').map(x => x.trim().toLowerCase());
+                checks.push(pms.some(pm => String(o.payment_method || '').toLowerCase().includes(pm)));
+            }
+            if (voucherVal === 'HAS_VOUCHER') checks.push(Boolean(o.promo_code) || (Number(o.discount_amount) || 0) > 0);
+            if (voucherVal === 'NO_VOUCHER') checks.push(!o.promo_code && (Number(o.discount_amount) || 0) === 0);
+            if (regionsArr.length > 0) {
+                const addr = String(o.shipping_address || '').toLowerCase();
+                checks.push(regionsArr.some(r => addr.includes(r.toLowerCase().replace('tp.hcm', 'hcm'))));
+            }
+            const structOk = checks.length === 0 ? true : (orderFilterLogic === 'OR' ? checks.some(Boolean) : checks.every(Boolean));
+            const kwOk = !rawKw || `${o.invoice_code} ${o.customer_name} ${o.items_summary} ${o.shipping_address} ${o.promo_code || ''}`.toLowerCase().includes(rawKw.toLowerCase());
+            return structOk && kwOk;
         });
-        const filtered = locNangCaoDaDieuKien(statusFiltered, rawKw, (o) => ({
-            fields: { tien: Number(o.final_amount) || 0, thucthu: Number(o.final_amount) || 0, tong: Number(o.total_amount) || 0, giam: Number(o.discount_amount) || 0, id: Number(o.order_id) || 0, ma: o.invoice_code || '', khach: o.customer_name || '', diachi: o.shipping_address || '', nv: o.employee_name || '', trangthai: o.status || '' },
-            haystack: `${o.invoice_code} ${o.customer_name} ${o.items_summary} ${o.shipping_address} ${o.employee_name || ''} ${o.status || ''} ${o.promo_code || ''}`
-        }));
-        sorted = [...filtered];
         if (sortMode === 'amount_desc') sorted.sort((a, b) => (Number(b.final_amount) || 0) - (Number(a.final_amount) || 0));
         else if (sortMode === 'amount_asc') sorted.sort((a, b) => (Number(a.final_amount) || 0) - (Number(b.final_amount) || 0));
         else if (sortMode === 'code_asc') sorted.sort((a, b) => String(a.invoice_code || '').localeCompare(String(b.invoice_code || '')));
+        else if (sortMode === 'oldest') sorted.sort((a, b) => (Number(a.order_id) || 0) - (Number(b.order_id) || 0));
         else sorted.sort((a, b) => (Number(b.order_id) || 0) - (Number(a.order_id) || 0));
     }
 
@@ -2084,45 +2304,108 @@ function locSanPhamTrenBoNho(productsList, rawQuery) {
     return locNangCaoDaDieuKien(productsList, rawQuery, p => ({ haystack: `${p.product_name} ${p.category} ${p.supplier_name}` }));
 }
 
+let prodFilterLogic = 'AND';
+let selectedAdminProdCats = new Set();
+
+/** [CHỨC NĂNG] Đổi chế độ ghép điều kiện lọc Sản phẩm Admin (VÀ - AND / HOẶC - OR) */
+function chonCheDoGhepLocSanPham(mode) {
+    prodFilterLogic = mode === 'OR' ? 'OR' : 'AND';
+    document.getElementById('btnProdLogicAnd')?.classList.toggle('active', prodFilterLogic === 'AND');
+    document.getElementById('btnProdLogicOr')?.classList.toggle('active', prodFilterLogic === 'OR');
+    timKiemSanPhamBangSQL();
+}
+
+/** [CHỨC NĂNG] Chọn/bỏ chọn nhiều Danh mục sản phẩm trên trang Admin (SQL OR) */
+function batTatDanhMucLocAdmin(el, cat) {
+    if (selectedAdminProdCats.has(cat)) {
+        selectedAdminProdCats.delete(cat);
+        el?.classList.remove('active');
+    } else {
+        selectedAdminProdCats.add(cat);
+        el?.classList.add('active');
+    }
+    timKiemSanPhamBangSQL();
+}
+
 /**
  * =========================================================================
- * CHỨC NĂNG: Tìm kiếm nâng cao Sản phẩm bằng câu lệnh SQL (AND / OR / > / <)
- * LUỒNG 3 LỚP: admin.js -> GET /api/admin/search/sql?entity=products&q=... -> DAL/storeDAL.js
- * CÂU LỆNH SQL THỰC THI TẠI SQLITE:
- *   SELECT * FROM products WHERE (price < ? AND stock_quantity >= ?) ORDER BY product_id DESC
+ * CHỨC NĂNG: Tìm kiếm & lọc nâng cao Sản phẩm bằng SQL (AND / OR / >= / <=)
+ * LUỒNG 3 LỚP: admin.js -> GET /api/admin/search/sql?entity=products&... -> DAL/storeDAL.js
  * =========================================================================
  */
 async function timKiemSanPhamBangSQL() {
     const q = (document.getElementById('txtAdvSearch')?.value || '').trim();
-    if (!q) {
+    const pricePreset = document.getElementById('prodFilterPricePreset')?.value || '';
+    const minStock = document.getElementById('prodFilterMinStock')?.value || '';
+    const sortVal = document.getElementById('prodFilterSort')?.value || 'newest';
+    const cats = Array.from(selectedAdminProdCats);
+
+    let minPrice = '';
+    let maxPrice = '';
+    let priceZero = '';
+    if (pricePreset === 'ZERO') priceZero = '1';
+    else if (pricePreset) {
+        const [mn, mx] = pricePreset.split('-');
+        if (mn && Number(mn) > 0) minPrice = mn;
+        if (mx) maxPrice = mx;
+    }
+
+    const hasFilter = q || pricePreset || minStock || cats.length > 0 || sortVal !== 'newest';
+    if (!hasFilter) {
         document.getElementById('lblSearchPerf').innerText = `Hiển thị ${cachedProducts.length}/${cachedProducts.length} thiết bị`;
         hienThiBangSanPham(cachedProducts);
         return;
     }
     try {
-        const res = await fetch(`/api/admin/search/sql?entity=products&q=${encodeURIComponent(q)}`);
+        const qs = new URLSearchParams({
+            entity: 'products',
+            q,
+            logic: prodFilterLogic,
+            categories: cats.join(','),
+            minPrice,
+            maxPrice,
+            minStock,
+            priceZero,
+            sort: sortVal
+        });
+        const res = await fetch(`/api/admin/search/sql?${qs.toString()}`);
         const json = await res.json();
-        if (json && json.success && json.data) {
+        if (json && json.success && json.data && json.data.appliedFilters) {
             const rows = json.data.rows || [];
-            document.getElementById('lblSearchPerf').innerText = `SQL: ${rows.length}/${cachedProducts.length} thiết bị (${json.data.sqlPreview})`;
+            document.getElementById('lblSearchPerf').innerText = `Tìm thấy ${rows.length}/${cachedProducts.length} thiết bị`;
             hienThiBangSanPham(rows);
             return;
         }
     } catch (e) { /* fallback RAM bên dưới nếu mất mạng */ }
-    const filtered = locSanPhamTrenBoNho(cachedProducts, q);
-    document.getElementById('lblSearchPerf').innerText = `Hiển thị ${filtered.length}/${cachedProducts.length} thiết bị`;
+    let filtered = (cachedProducts || []).filter(p => {
+        const checks = [];
+        if (cats.length > 0) checks.push(cats.some(c => c.toLowerCase() === String(p.category || '').toLowerCase()));
+        if (priceZero === '1') checks.push((Number(p.price) || 0) === 0);
+        else {
+            if (minPrice) checks.push((Number(p.price) || 0) >= Number(minPrice));
+            if (maxPrice) checks.push((Number(p.price) || 0) <= Number(maxPrice));
+        }
+        if (minStock) checks.push((Number(p.stock_quantity) || 0) >= Number(minStock));
+        const structOk = checks.length === 0 ? true : (prodFilterLogic === 'OR' ? checks.some(Boolean) : checks.every(Boolean));
+        const kwOk = !q || `${p.product_name} ${p.category} ${p.supplier_name || ''}`.toLowerCase().includes(q.toLowerCase());
+        return structOk && kwOk;
+    });
+    if (sortVal === 'price_asc') filtered.sort((a, b) => (a.price || 0) - (b.price || 0));
+    else if (sortVal === 'price_desc') filtered.sort((a, b) => (b.price || 0) - (a.price || 0));
+    else if (sortVal === 'name') filtered.sort((a, b) => String(a.product_name || '').localeCompare(String(b.product_name || '')));
+    document.getElementById('lblSearchPerf').innerText = `Tìm thấy ${filtered.length}/${cachedProducts.length} thiết bị`;
     hienThiBangSanPham(filtered);
 }
 
-/** [CHỨC NĂNG] Điền nhanh câu truy vấn mẫu (VD: gia < 28tr AND ton >= 5) và chạy SQL tìm kiếm sản phẩm */
-function dienNhanhTuKhoaSanPham(q) {
-    document.getElementById('txtAdvSearch').value = q;
-    timKiemSanPhamBangSQL();
-}
-
-/** [CHỨC NĂNG] Xóa ô tìm kiếm sản phẩm và tải lại toàn bộ danh mục */
+/** [CHỨC NĂNG] Xóa toàn bộ bộ lọc sản phẩm và tải lại toàn bộ danh mục */
 function xoaTimKiemSanPham() {
-    document.getElementById('txtAdvSearch').value = '';
+    prodFilterLogic = 'AND';
+    selectedAdminProdCats.clear();
+    const ids = { txtAdvSearch: '', prodFilterPricePreset: '', prodFilterMinStock: '', prodFilterSort: 'newest' };
+    Object.entries(ids).forEach(([id, v]) => { const el = document.getElementById(id); if (el) el.value = v; });
+    document.getElementById('btnProdLogicAnd')?.classList.add('active');
+    document.getElementById('btnProdLogicOr')?.classList.remove('active');
+    document.querySelectorAll('#prodAdminCatPills .adv-pill-check').forEach(p => p.classList.remove('active'));
     timKiemSanPhamBangSQL();
 }
 
@@ -2693,41 +2976,77 @@ function hienThiBangPhieuNhapKho() {
 `;
 }
 
-/** [CHỨC NĂNG] Điền nhanh câu truy vấn mẫu khách hàng (VD: "tphcm hoặc hà nội") và chạy lọc */
-function dienNhanhTuKhoaKhachHang(q) {
-    const el = document.getElementById('txtUserAdvSearch');
-    if (el) el.value = q;
+let userFilterLogic = 'AND';
+let selectedUserRegions = new Set();
+
+/** [CHỨC NĂNG] Đổi chế độ ghép điều kiện lọc Khách hàng (VÀ - AND / HOẶC - OR) */
+function chonCheDoGhepLocKhachHang(mode) {
+    userFilterLogic = mode === 'OR' ? 'OR' : 'AND';
+    document.getElementById('btnUserLogicAnd')?.classList.toggle('active', userFilterLogic === 'AND');
+    document.getElementById('btnUserLogicOr')?.classList.toggle('active', userFilterLogic === 'OR');
+    timKiemKhachHang();
+}
+
+/** [CHỨC NĂNG] Chọn/bỏ chọn nhiều tỉnh thành cho Khách hàng (VD: TP.HCM hoặc Hà Nội -> SQL OR) */
+function batTatKhuVucLocKhachHang(el, regionName) {
+    if (selectedUserRegions.has(regionName)) {
+        selectedUserRegions.delete(regionName);
+        el?.classList.remove('active');
+    } else {
+        selectedUserRegions.add(regionName);
+        el?.classList.add('active');
+    }
+    timKiemKhachHang();
+}
+
+/** [CHỨC NĂNG] Đặt lại toàn bộ bộ lọc Khách hàng về mặc định */
+function xoaBoLocKhachHang() {
+    userFilterLogic = 'AND';
+    selectedUserRegions.clear();
+    const ids = { txtUserAdvSearch: '', userFilterMinSpent: '', userFilterMinOrders: '', userFilterRole: 'ALL' };
+    Object.entries(ids).forEach(([id, v]) => { const el = document.getElementById(id); if (el) el.value = v; });
+    document.getElementById('btnUserLogicAnd')?.classList.add('active');
+    document.getElementById('btnUserLogicOr')?.classList.remove('active');
+    document.querySelectorAll('#userRegionPills .adv-pill-check').forEach(p => p.classList.remove('active'));
     timKiemKhachHang();
 }
 
 /**
  * =========================================================================
- * CHỨC NĂNG: TÌM KIẾM NÂNG CAO KHÁCH HÀNG BẰNG SQL (VD: Ở TP.HCM HOẶC HÀ NỘI)
- * LUỒNG 3 LỚP: admin.js -> GET /api/admin/search/sql?entity=customers&q=...
- * CÂU LỆNH SQL THỰC THI TẠI SQLITE (DAL/storeDAL.js):
- *   SELECT u.*, COUNT(o.order_id) AS orderCount, SUM(o.final_amount) AS totalSpent
- *   FROM users u LEFT JOIN orders o ON u.user_id = o.user_id AND o.status != 'Đã hủy'
- *   WHERE (LOWER(u.address) LIKE '%hcm%' OR LOWER(u.address) LIKE '%hà nội%')
- *   GROUP BY u.user_id ORDER BY u.user_id DESC
+ * CHỨC NĂNG: TÌM KIẾM & LỌC NÂNG CAO KHÁCH HÀNG BẰNG SQL (WHERE OR + GROUP BY + HAVING)
+ * LUỒNG 3 LỚP: admin.js -> GET /api/admin/search/sql?entity=customers&... -> DAL/storeDAL.js
  * =========================================================================
  */
 async function timKiemKhachHang() {
     const q = (document.getElementById('txtUserAdvSearch')?.value || '').trim();
-    let filtered = null;
-    let sqlTag = '';
+    const minSpent = document.getElementById('userFilterMinSpent')?.value || '';
+    const minOrders = document.getElementById('userFilterMinOrders')?.value || '';
+    const roleVal = document.getElementById('userFilterRole')?.value || 'ALL';
+    const regionsArr = Array.from(selectedUserRegions);
 
-    if (q) {
+    const hasFilter = q || minSpent || minOrders || roleVal !== 'ALL' || regionsArr.length > 0;
+    let filtered = null;
+
+    if (hasFilter) {
         try {
-            const res = await fetch(`/api/admin/search/sql?entity=customers&q=${encodeURIComponent(q)}`);
+            const qs = new URLSearchParams({
+                entity: 'customers',
+                q,
+                logic: userFilterLogic,
+                regions: regionsArr.join(','),
+                minSpent,
+                minOrders,
+                role: roleVal
+            });
+            const res = await fetch(`/api/admin/search/sql?${qs.toString()}`);
             const json = await res.json();
-            if (json && json.success && json.data && Array.isArray(json.data.rows)) {
+            if (json && json.success && json.data && json.data.appliedFilters && Array.isArray(json.data.rows)) {
                 filtered = json.data.rows.map(u => ({
                     ...u,
                     orderCount: Number(u.orderCount) || 0,
                     totalSpent: Number(u.totalSpent) || 0,
                     displayAddr: u.address || ''
                 }));
-                sqlTag = ` (SQL: ${json.data.sqlPreview})`;
             }
         } catch (e) { /* fallback RAM */ }
     }
@@ -2746,19 +3065,28 @@ async function timKiemKhachHang() {
             orderStatsByUser[uid].count += 1;
             orderStatsByUser[uid].spent += Number(o.final_amount) || 0;
         });
-        const enrichedUsers = (cachedUsers || []).map(u => {
+        const allEnriched = (cachedUsers || []).map(u => {
             const st = orderStatsByUser[u.user_id] || { count: 0, spent: 0 };
             const fullAddr = u.address || (addrByUser[u.user_id] ? addrByUser[u.user_id][0] : '') || '';
             return { ...u, orderCount: st.count, totalSpent: st.spent, displayAddr: fullAddr };
         });
-        filtered = locNangCaoDaDieuKien(enrichedUsers, q, (u) => ({
-            fields: { id: Number(u.user_id) || 0, don: u.orderCount, sodon: u.orderCount, chi: u.totalSpent, tien: u.totalSpent, tongmua: u.totalSpent, ten: u.full_name || '', username: u.username || '', sdt: u.phone || '', diachi: u.displayAddr || '', tinh: u.displayAddr || '', tp: u.displayAddr || '', vaitro: u.role || '', role: u.role || '' },
-            haystack: `${u.username} ${u.full_name} ${u.phone || ''} ${u.email || ''} ${u.displayAddr} ${(addrByUser[u.user_id] || []).join(' ')} ${u.role}`
-        }));
+        filtered = !hasFilter ? allEnriched : allEnriched.filter(u => {
+            const checks = [];
+            if (roleVal !== 'ALL') checks.push(u.role === roleVal);
+            if (regionsArr.length > 0) {
+                const a = String(u.displayAddr || '').toLowerCase();
+                checks.push(regionsArr.some(r => a.includes(r.toLowerCase().replace('tp.hcm', 'hcm'))));
+            }
+            if (minSpent) checks.push(u.totalSpent >= Number(minSpent));
+            if (minOrders) checks.push(u.orderCount >= Number(minOrders));
+            const structOk = checks.length === 0 ? true : (userFilterLogic === 'OR' ? checks.some(Boolean) : checks.every(Boolean));
+            const kwOk = !q || `${u.full_name} ${u.username} ${u.phone || ''} ${u.displayAddr}`.toLowerCase().includes(q.toLowerCase());
+            return structOk && kwOk;
+        });
     }
 
     const lbl = document.getElementById('lblUserSearchPerf');
-    if (lbl) lbl.innerText = `Hiển thị ${filtered.length}/${(cachedUsers || []).length} tài khoản${sqlTag}`;
+    if (lbl) lbl.innerText = `Hiển thị ${filtered.length}/${(cachedUsers || []).length} tài khoản`;
 
     document.getElementById('tbUsers').innerHTML = filtered.length === 0
         ? '<tr><td colspan="6" class="text-center text-muted py-4">Không tìm thấy khách hàng nào khớp điều kiện lọc nâng cao</td></tr>'

@@ -10,7 +10,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
-    <link rel="stylesheet" href="/css/store.css">
+    <link rel="stylesheet" href="/css/store.css?v=20261212">
 </head>
 
 <body>
@@ -52,9 +52,9 @@
             <div class="search-wrap">
                 <i class="fa-solid fa-magnifying-glass s-icon"></i>
                 <input type="text" class="form-control" id="mainSearchInput"
-                    placeholder="Tìm thiết bị hoặc lọc: gia < 28tr, Laptop & ton > 5, Smartphone || Laptop..."
+                    placeholder="Tìm kiếm điện thoại, laptop, máy tính bảng, phụ kiện chính hãng..."
                     oninput="timKiemSanPhamWeb()">
-                <button class="s-btn" type="button" onclick="timKiemSanPhamWeb()">Tìm</button>
+                <button class="s-btn" type="button" onclick="timKiemSanPhamWeb()">Tìm kiếm</button>
             </div>
 
             <div class="d-flex align-items-center gap-2">
@@ -116,18 +116,18 @@
             </div>
         </section>
 
-        <!-- KHO VOUCHER CHƯƠNG TRÌNH KM & 3 KIỂU ƯU ĐÃI -->
+        <!-- KHO VOUCHER CHƯƠNG TRÌNH KM & 3 KIỂU ƯU ĐÃI (CÓ TAB LỌC GỌN THEO CHƯƠNG TRÌNH) -->
         <section class="mb-3">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-                <h6 class="fw-bold m-0"><i class="fa-solid fa-ticket text-danger me-2"></i>Kho Voucher Chương Trình
-                    Khuyến Mãi (3 Kiểu: Tổng Tiền Đơn • Sản Phẩm • Combo/Toàn Sàn)</h6>
+                <h6 class="fw-bold m-0"><i class="fa-solid fa-ticket text-danger me-2"></i>Kho Voucher Khuyến Mãi</h6>
                 <small class="text-muted" id="lblSelectedVoucherTop"></small>
             </div>
+            <div class="d-flex flex-wrap gap-1 mb-2" id="homeCampaignTabs"></div>
             <div class="voucher-strip" id="homeVoucherStrip"></div>
         </section>
 
-        <!-- BỘ LỌC DANH MỤC & TÌM KIẾM NÂNG CAO -->
-        <section class="bg-white border rounded-4 p-3 mb-3" style="border-color:var(--brand-border) !important;">
+        <!-- BỘ LỌC DANH MỤC & TÌM KIẾM NÂNG CAO CHUẨN THƯƠNG MẠI ĐIỆN TỬ -->
+        <section class="bg-white border rounded-4 p-3 mb-3 shadow-sm" style="border-color:var(--brand-border) !important;">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 pb-2 border-bottom">
                 <div class="d-flex flex-wrap gap-2" id="categoryTabs">
                     <span class="cat-pill active" onclick="chonTabDanhMucWeb(this, '')">Tất cả</span>
@@ -137,9 +137,16 @@
                     <span class="cat-pill" onclick="chonTabDanhMucWeb(this, 'Linh kiện PC')">🖥️ Linh kiện PC</span>
                     <span class="cat-pill" onclick="chonTabDanhMucWeb(this, 'Phụ kiện')">🎧 Phụ kiện</span>
                 </div>
-                <div class="d-flex align-items-center gap-2">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <button type="button" class="btn-store-adv" id="btnToggleStoreAdv"
+                        onclick="batTatKhungLocNangCaoWeb()">
+                        <i class="fa-solid fa-sliders"></i>
+                        <span>Bộ lọc nâng cao</span>
+                        <span class="badge rounded-pill bg-warning text-dark" id="badgeStoreAdvCount"
+                            style="display:none;">0</span>
+                    </button>
                     <select class="form-select form-select-sm rounded-pill fw-semibold" id="sortOption"
-                        style="width:190px;" onchange="timKiemSanPhamWeb()">
+                        style="width:185px;" onchange="timKiemSanPhamWeb()">
                         <option value="bestseller" selected>Sắp xếp: Bán chạy nhất</option>
                         <option value="default">Mới nhất</option>
                         <option value="priceAsc">Giá: Thấp → Cao</option>
@@ -151,16 +158,68 @@
                         id="storeProductCount">0 sản phẩm</span>
                 </div>
             </div>
-            <div class="d-flex flex-wrap align-items-center gap-1">
-                <small class="fw-bold text-muted me-1">Lọc nhanh (&lt; &gt; = &amp; OR):</small>
-                <span class="query-chip" onclick="dienNhanhTuKhoaWeb('')">Xóa lọc</span>
-                <span class="query-chip" onclick="dienNhanhTuKhoaWeb('gia < 28000000')">gia &lt; 28tr</span>
-                <span class="query-chip" onclick="dienNhanhTuKhoaWeb('Laptop & ton >= 5')">Laptop &amp; ton &gt;=
-                    5</span>
-                <span class="query-chip" onclick="dienNhanhTuKhoaWeb('Smartphone || Laptop')">Smartphone ||
-                    Laptop</span>
-                <span class="query-chip" onclick="dienNhanhTuKhoaWeb('gia <= 10tr')">gia &lt;= 10tr</span>
+
+            <!-- Thanh chọn nhanh mức giá & nhu cầu sạch đẹp, dễ hiểu -->
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <span class="small fw-bold text-secondary">Mức giá:</span>
+                <span class="quick-filter-pill" data-price="0-10000000" onclick="chonMucGiaNhanhWeb(this, 0, 10000000)">Dưới 10 triệu</span>
+                <span class="quick-filter-pill" data-price="10000000-20000000" onclick="chonMucGiaNhanhWeb(this, 10000000, 20000000)">10 – 20 triệu</span>
+                <span class="quick-filter-pill" data-price="20000000-30000000" onclick="chonMucGiaNhanhWeb(this, 20000000, 30000000)">20 – 30 triệu</span>
+                <span class="quick-filter-pill" data-price="30000000-" onclick="chonMucGiaNhanhWeb(this, 30000000, '')">Trên 30 triệu</span>
+                <span class="text-muted opacity-50 d-none d-md-inline">|</span>
+                <span class="quick-filter-pill" id="pillQuickStock5" onclick="batTatLocSanKhoNhieuWeb()"><i class="fa-solid fa-box-open text-success"></i> Sẵn kho nhiều (≥ 5)</span>
+                <span class="quick-filter-pill" id="pillQuickPhoneOrLaptop" onclick="chonNhanhDienThoaiHoacLaptopWeb()"><i class="fa-solid fa-layer-group text-primary"></i> Smartphone hoặc Laptop</span>
+                <span class="quick-filter-pill" id="pillQuickLaptopUnder30" onclick="chonNhanhLaptopDuoi30Web()"><i class="fa-solid fa-laptop text-success"></i> Laptop dưới 30 triệu</span>
+                <button type="button" class="btn btn-link btn-sm text-danger fw-bold text-decoration-none ms-auto p-0"
+                    id="btnResetStoreFilters" style="display:none;" onclick="xoaTatCaBoLocWeb()">
+                    <i class="fa-solid fa-rotate-left me-1"></i>Đặt lại bộ lọc
+                </button>
             </div>
+
+            <!-- Khung Bộ Lọc Nâng Cao Mở Rộng (AND / OR / Khoảng giá / Tồn kho / Nhiều danh mục) -->
+            <div class="store-adv-panel" id="storeAdvFilterPanel" style="display:none;">
+                <div class="row g-3 align-items-end">
+                    <div class="col-lg-4 col-md-6">
+                        <label class="store-adv-label">Chọn nhiều danh mục (HOẶC / OR)</label>
+                        <div class="d-flex flex-wrap gap-1" id="storeMultiCatPills">
+                            <span class="quick-filter-pill" data-mcat="Smartphone" onclick="batTatDanhMucNhieuWeb(this, 'Smartphone')">📱 Smartphone</span>
+                            <span class="quick-filter-pill" data-mcat="Laptop" onclick="batTatDanhMucNhieuWeb(this, 'Laptop')">💻 Laptop</span>
+                            <span class="quick-filter-pill" data-mcat="Tablet" onclick="batTatDanhMucNhieuWeb(this, 'Tablet')">📲 Tablet</span>
+                            <span class="quick-filter-pill" data-mcat="Linh kiện PC" onclick="batTatDanhMucNhieuWeb(this, 'Linh kiện PC')">🖥️ Linh kiện PC</span>
+                            <span class="quick-filter-pill" data-mcat="Phụ kiện" onclick="batTatDanhMucNhieuWeb(this, 'Phụ kiện')">🎧 Phụ kiện</span>
+                        </div>
+                    </div>
+                    <div class="col-lg-3 col-md-6">
+                        <label class="store-adv-label">Khoảng giá bán (VNĐ)</label>
+                        <div class="input-group input-group-sm">
+                            <input type="number" class="form-control" id="storeMinPrice" placeholder="Từ (VD: 5000000)" min="0" step="1000000" onchange="timKiemSanPhamWeb()">
+                            <span class="input-group-text bg-white px-2 text-muted">–</span>
+                            <input type="number" class="form-control" id="storeMaxPrice" placeholder="Đến" min="0" step="1000000" onchange="timKiemSanPhamWeb()">
+                        </div>
+                    </div>
+                    <div class="col-lg-2 col-md-6">
+                        <label class="store-adv-label">Tình trạng kho</label>
+                        <select class="form-select form-select-sm" id="storeMinStock" onchange="timKiemSanPhamWeb()">
+                            <option value="">Tất cả sản phẩm</option>
+                            <option value="1">Còn hàng (&gt; 0 máy)</option>
+                            <option value="5">Sẵn nhiều (≥ 5 máy)</option>
+                            <option value="10">Kho dồi dào (≥ 10 máy)</option>
+                        </select>
+                    </div>
+                    <div class="col-lg-3 col-md-6">
+                        <label class="store-adv-label">Kết hợp điều kiện</label>
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="store-logic-switch flex-grow-1">
+                                <button type="button" class="store-logic-btn active flex-grow-1" id="btnStoreLogicAnd" onclick="chonCheDoGhepLocWeb('AND')">Khớp tất cả (VÀ)</button>
+                                <button type="button" class="store-logic-btn flex-grow-1" id="btnStoreLogicOr" onclick="chonCheDoGhepLocWeb('OR')">Bất kỳ (HOẶC)</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Thanh hiển thị các bộ lọc đang áp dụng -->
+            <div class="d-flex flex-wrap gap-1 mt-2 pt-2 border-top" id="storeActiveFilterChips" style="display:none !important;"></div>
         </section>
 
         <!-- LƯỚI SẢN PHẨM -->
@@ -362,19 +421,29 @@
                                         placeholder="Số nhà, đường, phường/xã, quận/huyện, tỉnh/TP...">
                                 </div>
 
-                                <!-- Chọn Voucher 3 loại (không nhảy lại SALE10) -->
-                                <div class="mb-2">
+                                <!-- Chọn Voucher gọn 1 dòng chuẩn Shopee (Bấm mở hộp thoại chọn Voucher, không che hóa đơn) -->
+                                <div class="mb-3">
                                     <div class="d-flex justify-content-between align-items-center mb-1">
-                                        <label class="small fw-bold text-muted mb-0">2. Chọn Voucher (3 loại)</label>
+                                        <label class="small fw-bold text-muted mb-0">2. Điện Máy Việt Voucher</label>
                                         <button type="button" id="btnClearWebVoucher"
                                             class="btn btn-link btn-sm text-danger p-0 text-decoration-none fw-bold"
                                             style="font-size:0.75rem;display:none;"
                                             onclick="chonMaVoucherThanhToan('')">✕ Bỏ chọn</button>
                                     </div>
-                                    <select class="form-select form-select-sm mb-2" id="cartPromoSelect"
-                                        onchange="chonMaVoucherThanhToan(this.value)"></select>
-                                    <div id="cartQuickVoucherChips" class="d-flex flex-wrap gap-1 mb-1"></div>
-                                    <div id="cartVoucherHint" class="small fw-semibold"></div>
+                                    <div class="shopee-voucher-bar" onclick="moHopChonVoucherWeb()">
+                                        <div class="d-flex align-items-center gap-2 overflow-hidden">
+                                            <span class="badge bg-success-subtle text-success border border-success p-2 rounded-3">
+                                                <i class="fa-solid fa-ticket"></i>
+                                            </span>
+                                            <div class="overflow-hidden">
+                                                <div class="fw-bold small text-dark text-truncate" id="lblSelectedVoucherBar">Chọn hoặc nhập mã Voucher</div>
+                                                <div class="text-muted text-truncate" style="font-size:0.73rem;" id="cartVoucherHint">Bấm để xem các mã đủ điều kiện giảm nhiều nhất</div>
+                                            </div>
+                                        </div>
+                                        <span class="badge rounded-pill bg-success text-white px-3 py-2 flex-shrink-0">
+                                            Chọn mã <i class="fa-solid fa-chevron-right ms-1"></i>
+                                        </span>
+                                    </div>
                                 </div>
 
                                 <div class="mb-3">
@@ -519,8 +588,52 @@
         </div>
     </div>
 
+    <!-- MODAL 6: HỘP CHỌN VOUCHER CHUẨN SHOPEE (LỌC CHƯƠNG TRÌNH + 3 KIỂU KM + TỰ XẾP MÃ TỐT NHẤT LÊN ĐẦU) -->
+    <div class="modal fade" id="modalVoucherPicker" tabindex="-1" style="z-index:1070;">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
+            <div class="modal-content rounded-4 border-0 shadow-lg">
+                <div class="modal-header text-white py-3 border-0"
+                    style="background:linear-gradient(135deg,#065f46,#16a34a);">
+                    <h6 class="modal-title fw-bold mb-0"><i class="fa-solid fa-ticket me-2"></i>Chọn Điện Máy Việt
+                        Voucher</h6>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-3">
+                    <!-- Nhập mã trực tiếp -->
+                    <div class="input-group input-group-sm mb-2">
+                        <span class="input-group-text bg-light fw-bold text-secondary">Mã Voucher</span>
+                        <input type="text" class="form-control text-uppercase fw-bold" id="txtManualVoucherCode"
+                            placeholder="Nhập mã (VD: SALE10, DON15TR, LAPTOP12)...">
+                        <button class="btn btn-success fw-bold px-3" type="button"
+                            onclick="apDungMaVoucherNhapTayWeb()">Áp dụng</button>
+                    </div>
+                    <!-- Tab lọc Chương trình KM -->
+                    <div class="d-flex flex-wrap gap-1 mb-2" id="vpCampaignTabs"></div>
+                    <!-- Tab lọc 3 Kiểu KM -->
+                    <div class="d-flex flex-wrap gap-1 pb-2 mb-2 border-bottom" id="vpTypeTabs">
+                        <span class="quick-filter-pill active" onclick="chonLocKieuVoucherPicker(this, 'ALL')">Tất cả kiểu</span>
+                        <span class="quick-filter-pill" onclick="chonLocKieuVoucherPicker(this, 'ORDER_TOTAL')">Theo Tổng tiền đơn</span>
+                        <span class="quick-filter-pill" onclick="chonLocKieuVoucherPicker(this, 'PRODUCT')">Theo Sản phẩm / DM</span>
+                        <span class="quick-filter-pill" onclick="chonLocKieuVoucherPicker(this, 'COMBO')">Combo &amp; Toàn sàn</span>
+                    </div>
+                    <!-- Danh sách Voucher cuộn gọn cố định chiều cao -->
+                    <div id="vpVoucherList" style="max-height:345px; overflow-y:auto; padding-right:4px;"></div>
+                </div>
+                <div class="modal-footer bg-light py-2 d-flex justify-content-between align-items-center">
+                    <div class="small" id="vpFooterSummary">Chưa chọn mã Voucher nào</div>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3 fw-bold"
+                            onclick="chonMaVoucherThanhToan(''); dongHopChonVoucherWeb();">Bỏ chọn</button>
+                        <button type="button" class="btn btn-success btn-sm rounded-pill px-4 fw-bold"
+                            onclick="dongHopChonVoucherWeb()">Xong</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="/js/store.js"></script>
+    <script src="/js/store.js?v=20261213"></script>
 </body>
 
 </html>

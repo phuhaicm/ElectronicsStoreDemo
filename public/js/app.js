@@ -348,17 +348,36 @@ async function taiDuLieuMobileApp() {
 }
 
 let cachedAppCampaigns = [];
+let appHomeCampFilter = 'ALL';
+let appVpCampFilter = 'ALL';
+let appVpTypeFilter = 'ALL';
+
+/** [CHỨC NĂNG] Chọn Tab Chương trình KM ở trang chủ Mobile App */
+function chonTabCTKMTrangChuApp(cid) {
+    appHomeCampFilter = String(cid || 'ALL');
+    hienThiVoucherTrangChuApp();
+}
 
 // HIỂN THỊ CHƯƠNG TRÌNH KHUYẾN MÃI ĐANG DIỄN RA & 3 KIỂU VOUCHER ĐỒNG BỘ 100% TỪ ADMIN
-/** [CHỨC NĂNG] Hiển thị dải Voucher thuộc Chương trình KM đang diễn ra trên Mobile App */
+/** [CHỨC NĂNG] Hiển thị dải Voucher thuộc Chương trình KM đang diễn ra trên Mobile App (gọn theo Tab CTKM) */
 function hienThiVoucherTrangChuApp() {
     const strip = document.getElementById('homeVoucherStrip');
+    const tabBox = document.getElementById('appHomeCampaignTabs');
+    const cntLbl = document.getElementById('appHomeVoucherCount');
     if (!strip) return;
-    if (!cachedAppPromotions || cachedAppPromotions.length === 0) {
-        strip.innerHTML = '<div class="text-muted small py-2">Hiện chưa có chương trình khuyến mãi nào đang diễn ra.</div>';
+    if (cntLbl) cntLbl.innerText = `${(cachedAppCampaigns || []).length} CTKM • ${(cachedAppPromotions || []).length} mã`;
+    if (tabBox) {
+        tabBox.innerHTML = `<span class="chip-item ${appHomeCampFilter === 'ALL' ? 'active' : ''}" onclick="chonTabCTKMTrangChuApp('ALL')">Tất cả (${(cachedAppPromotions || []).length})</span>` +
+            (cachedAppCampaigns || []).map(cp => `<span class="chip-item ${appHomeCampFilter === String(cp.campaign_id) ? 'active' : ''}" onclick="chonTabCTKMTrangChuApp('${cp.campaign_id}')">${cp.campaign_code}</span>`).join('');
+    }
+    const listShow = appHomeCampFilter === 'ALL'
+        ? (cachedAppPromotions || [])
+        : (cachedAppPromotions || []).filter(p => String(p.campaign_id) === appHomeCampFilter);
+    if (listShow.length === 0) {
+        strip.innerHTML = '<div class="text-muted small py-2">Hiện chưa có mã khuyến mãi nào trong chương trình này.</div>';
         return;
     }
-    strip.innerHTML = cachedAppPromotions.map(pr => {
+    strip.innerHTML = listShow.map(pr => {
         const pType = (pr.promo_type || (Number(pr.min_order_value) > 0 ? 'ORDER_TOTAL' : 'NO_CONDITION')).toUpperCase();
         const minVal = Number(pr.min_order_value) || 0;
         const isCond = pType !== 'NO_CONDITION';
@@ -390,32 +409,139 @@ function chonNhanhVoucherApp(code) {
     hienBannerThongBaoApp("Đã lưu mã Voucher: " + code, "Mã giảm giá sẽ được tự động chọn trong Giỏ hàng của bạn!");
 }
 
-// 3. TÌM KIẾM NÂNG CAO (< > = & AND OR)
-/** [CHỨC NĂNG] Chuẩn hóa chuỗi không dấu phục vụ tìm kiếm nâng cao trên Mobile App */
+// 3. BỘ LỌC NÂNG CAO CHUẨN SQL (AND / OR / KHOẢNG GIÁ / NHIỀU DANH MỤC / TỒN KHO)
+let appSelectedCats = new Set();
+
+/** [CHỨC NĂNG] Bật/tắt khung Bộ lọc nâng cao trên Mobile App */
+function batTatBoLocNangCaoApp() {
+    const panel = document.getElementById('appAdvFilterPanel');
+    const btn = document.getElementById('btnToggleAppAdv');
+    if (!panel) return;
+    const willOpen = panel.style.display === 'none';
+    panel.style.display = willOpen ? 'block' : 'none';
+    if (btn) btn.classList.toggle('open', willOpen);
+}
+
+/** [CHỨC NĂNG] Chọn nhanh mức giá trên thanh chip Mobile App */
+function chonLocNhanhGiaApp(el, minP, maxP) {
+    document.querySelectorAll('.chip-container .chip-item').forEach(c => {
+        if (c.id !== 'chipAppStock5' && c.id !== 'chipAppPhoneLaptop') c.classList.remove('active');
+    });
+    el?.classList.add('active');
+    const mn = document.getElementById('appMinPrice');
+    const mx = document.getElementById('appMaxPrice');
+    if (mn) mn.value = minP && Number(minP) > 0 ? minP : '';
+    if (mx) mx.value = maxP || '';
+    locSanPhamMobileApp();
+}
+
+/** [CHỨC NĂNG] Bật/tắt lọc sản phẩm sẵn kho >= 5 trên Mobile App */
+function batTatLocSanKhoApp() {
+    const sel = document.getElementById('appMinStock');
+    if (!sel) return;
+    sel.value = sel.value === '5' ? '' : '5';
+    document.getElementById('chipAppStock5')?.classList.toggle('active', sel.value === '5');
+    locSanPhamMobileApp();
+}
+
+/** [CHỨC NĂNG] Chọn nhanh bộ lọc Điện thoại HOẶC Laptop (SQL OR) trên Mobile App */
+function chonNhanhPhoneLaptopApp() {
+    const isBoth = appSelectedCats.has('Smartphone') && appSelectedCats.has('Laptop') && appSelectedCats.size === 2;
+    appSelectedCats.clear();
+    activeCategory = '';
+    if (!isBoth) {
+        appSelectedCats.add('Smartphone');
+        appSelectedCats.add('Laptop');
+    }
+    dongBoMultiCatApp();
+    locSanPhamMobileApp();
+}
+
+/** [CHỨC NĂNG] Chọn nhanh bộ lọc phổ biến Laptop dưới 30 triệu trên Mobile App */
+function chonNhanhLaptopDuoi30App() {
+    xoaTimKiemApp();
+    appSelectedCats.add('Laptop');
+    const mx = document.getElementById('appMaxPrice');
+    if (mx) mx.value = '30000000';
+    dongBoMultiCatApp();
+    document.getElementById('chipAppLaptop30')?.classList.add('active');
+    locSanPhamMobileApp();
+}
+
+/** [CHỨC NĂNG] Chọn/bỏ chọn nhiều danh mục trong khung lọc nâng cao Mobile App (SQL OR) */
+function batTatDanhMucNhieuApp(el, cat) {
+    activeCategory = '';
+    if (appSelectedCats.has(cat)) appSelectedCats.delete(cat);
+    else appSelectedCats.add(cat);
+    dongBoMultiCatApp();
+    locSanPhamMobileApp();
+}
+
+/** [CHỨC NĂNG] Đồng bộ trạng thái nút chọn nhiều danh mục Mobile App */
+function dongBoMultiCatApp() {
+    document.querySelectorAll('#appMultiCatPills [data-mcat]').forEach(el => {
+        el.classList.toggle('active', appSelectedCats.has(el.getAttribute('data-mcat')));
+    });
+    const isBoth = appSelectedCats.has('Smartphone') && appSelectedCats.has('Laptop') && appSelectedCats.size === 2;
+    document.getElementById('chipAppPhoneLaptop')?.classList.toggle('active', isBoth);
+}
+
 /**
- * [CHỨC NĂNG] Tìm kiếm sản phẩm trên Mobile App bằng SQL trực tiếp
- * Gọi API GET /api/admin/search/sql?entity=products&q=... (SQL: SELECT * FROM products WHERE ...)
+ * [CHỨC NĂNG] Tìm kiếm & lọc nâng cao sản phẩm trên Mobile App bằng SQL trực tiếp
+ * Gọi API GET /api/admin/search/sql?entity=products&... (SQL: SELECT * FROM products WHERE ... AND/OR)
  */
 async function locSanPhamMobileApp() {
     const query = (document.getElementById('appSearchInput')?.value || '').trim();
-    let filtered = [...cachedAppProducts];
+    const minPrice = (document.getElementById('appMinPrice')?.value || '').trim();
+    const maxPrice = (document.getElementById('appMaxPrice')?.value || '').trim();
+    const minStock = document.getElementById('appMinStock')?.value || '';
+    const logicMode = document.getElementById('appFilterLogic')?.value || 'AND';
+    const catsArr = appSelectedCats.size > 0 ? Array.from(appSelectedCats) : (activeCategory ? [activeCategory] : []);
 
-    if (query !== '') {
-        try {
-            const res = await fetch(`/api/admin/search/sql?entity=products&q=${encodeURIComponent(query)}`);
-            const json = await res.json();
-            if (json && json.success && json.data && Array.isArray(json.data.rows)) {
-                const idSet = new Set(json.data.rows.map(x => Number(x.product_id)));
-                filtered = cachedAppProducts.filter(p => idSet.has(Number(p.product_id)));
-            }
-        } catch (e) {
-            const kw = query.toLowerCase();
-            filtered = filtered.filter(p => `${p.product_name} ${p.category} ${p.supplier_name}`.toLowerCase().includes(kw));
-        }
+    document.getElementById('chipAppStock5')?.classList.toggle('active', minStock === '5');
+    const activeCnt = (catsArr.length > 0 ? 1 : 0) + (minPrice || maxPrice ? 1 : 0) + (minStock ? 1 : 0);
+    const badge = document.getElementById('badgeAppAdvCount');
+    if (badge) {
+        badge.innerText = activeCnt;
+        badge.style.display = activeCnt > 0 ? 'inline-block' : 'none';
     }
 
-    if (activeCategory !== '') {
-        filtered = filtered.filter(p => p.category === activeCategory);
+    let filtered = [...cachedAppProducts];
+    const hasSqlFilter = query !== '' || catsArr.length > 0 || minPrice !== '' || maxPrice !== '' || minStock !== '';
+
+    if (hasSqlFilter) {
+        let daLocTuSQL = false;
+        try {
+            const qs = new URLSearchParams({
+                entity: 'products',
+                q: query,
+                logic: logicMode,
+                categories: catsArr.join(','),
+                minPrice,
+                maxPrice,
+                minStock
+            });
+            const res = await fetch(`/api/admin/search/sql?${qs.toString()}`);
+            const json = await res.json();
+            if (json && json.success && json.data && json.data.appliedFilters && Array.isArray(json.data.rows)) {
+                const idSet = new Set(json.data.rows.map(x => Number(x.product_id)));
+                filtered = cachedAppProducts.filter(p => idSet.has(Number(p.product_id)));
+                daLocTuSQL = true;
+            }
+        } catch (e) { /* dự phòng bên dưới */ }
+
+        if (!daLocTuSQL) {
+            filtered = cachedAppProducts.filter(p => {
+                const checks = [];
+                if (catsArr.length > 0) checks.push(catsArr.some(c => c.toLowerCase() === String(p.category || '').toLowerCase()));
+                if (minPrice) checks.push((Number(p.price) || 0) >= Number(minPrice));
+                if (maxPrice) checks.push((Number(p.price) || 0) <= Number(maxPrice));
+                if (minStock) checks.push((Number(p.stock_quantity) || 0) >= Number(minStock));
+                const structOk = checks.length === 0 ? true : (logicMode === 'OR' ? checks.some(Boolean) : checks.every(Boolean));
+                const kwOk = !query || `${p.product_name} ${p.category} ${p.supplier_name || ''}`.toLowerCase().includes(query.toLowerCase());
+                return structOk && kwOk;
+            });
+        }
     }
 
     const sortMode = document.getElementById('appSortSelect').value;
@@ -435,20 +561,21 @@ function chonDanhMucApp(el, cat) {
     document.querySelectorAll('#catRoundContainer .category-node').forEach(c => c.classList.remove('active'));
     el.classList.add('active');
     activeCategory = cat;
+    appSelectedCats.clear();
+    if (cat) appSelectedCats.add(cat);
+    dongBoMultiCatApp();
     locSanPhamMobileApp();
 }
 
-/** [CHỨC NĂNG] Điền nhanh từ khóa tìm kiếm gợi ý trên Mobile App */
-function dienNhanhTuKhoaApp(el, q) {
-    document.querySelectorAll('.chip-container .chip-item').forEach(c => c.classList.remove('active'));
-    el.classList.add('active');
-    document.getElementById('appSearchInput').value = q;
-    locSanPhamMobileApp();
-}
-
-/** [CHỨC NĂNG] Xóa bộ lọc tìm kiếm trên Mobile App */
+/** [CHỨC NĂNG] Xóa toàn bộ bộ lọc tìm kiếm trên Mobile App */
 function xoaTimKiemApp() {
-    document.getElementById('appSearchInput').value = '';
+    activeCategory = '';
+    appSelectedCats.clear();
+    const ids = { appSearchInput: '', appMinPrice: '', appMaxPrice: '', appMinStock: '', appFilterLogic: 'AND' };
+    Object.entries(ids).forEach(([id, v]) => { const e = document.getElementById(id); if (e) e.value = v; });
+    document.querySelectorAll('#catRoundContainer .category-node').forEach((c, idx) => c.classList.toggle('active', idx === 0));
+    document.querySelectorAll('.chip-container .chip-item').forEach((c, idx) => c.classList.toggle('active', idx === 0));
+    dongBoMultiCatApp();
     locSanPhamMobileApp();
 }
 
@@ -874,57 +1001,140 @@ function hienThiManHinhGioHangApp() {
         }
     }
 
-    // Render danh sách Voucher 3 loại
-    const promoSel = document.getElementById('appCheckoutPromoSelect');
+    // Voucher gọn 1 dòng chuẩn Shopee (không xổ dài che nút Đặt hàng)
     if (selectedVoucherCode && !cachedAppPromotions.some(p => p.promo_code === selectedVoucherCode)) {
         selectedVoucherCode = '';
     }
-    if (document.activeElement !== promoSel) {
-        const gOrder = cachedAppPromotions.filter(p => (p.promo_type || '').toUpperCase() === 'ORDER_TOTAL');
-        const gProd = cachedAppPromotions.filter(p => (p.promo_type || '').toUpperCase() === 'PRODUCT');
-        const gCombo = cachedAppPromotions.filter(p => !['ORDER_TOTAL', 'PRODUCT'].includes((p.promo_type || '').toUpperCase()));
-        const renderGroup = (lbl, arr) => {
-            if (arr.length === 0) return '';
-            return `<optgroup label="${lbl}">` + arr.map(pr => {
-                const ev = tinhGiamGiaVoucherApp(pr, selectedItems);
-                const pType = (pr.promo_type || (Number(pr.min_order_value) > 0 ? 'ORDER_TOTAL' : 'NO_CONDITION')).toUpperCase();
-                const condText = pType === 'PRODUCT'
-                    ? (pr.target_product_name || pr.target_category || 'Theo SP')
-                    : (pType === 'ORDER_TOTAL' ? `Đơn từ ${vnd(pr.min_order_value)}` : (pType === 'COMBO_QTY' ? `Combo >= ${pr.min_qty || 2} SP` : 'Toàn sàn'));
-                return `<option value="${pr.promo_code}" ${selectedVoucherCode === pr.promo_code ? 'selected' : ''}>${pr.promo_code} (-${pr.discount_percent}%) - ${condText} (${ev.ok ? 'Đủ ĐK' : 'Chưa đủ'})</option>`;
-            }).join('') + `</optgroup>`;
-        };
-        const campCode = (cachedAppCampaigns && cachedAppCampaigns[0]) ? ` [${cachedAppCampaigns[0].campaign_code}]` : '';
-        promoSel.innerHTML = `<option value="">-- Không áp dụng Voucher${campCode} --</option>` +
-            renderGroup('Kiểu 1: Theo Tổng tiền đơn hàng', gOrder) +
-            renderGroup('Kiểu 2: Theo Sản phẩm / Danh mục', gProd) +
-            renderGroup('Kiểu 3: Combo số lượng & Toàn sàn', gCombo);
-    }
-
     hienThiVoucherTrongGioApp(selectedItems);
     tinhTongThanhToanApp();
 }
 
-/** [CHỨC NĂNG] Hiển thị danh sách nút chọn nhanh Voucher ngay trong giỏ hàng */
+/** [CHỨC NĂNG] Cập nhật dòng Voucher gọn 1 hàng trong giỏ hàng Mobile App */
 function hienThiVoucherTrongGioApp(selectedItems) {
-    const wrap = document.getElementById('appQuickVouchersWrap');
     const clearBtn = document.getElementById('btnClearAppVoucher');
     if (clearBtn) clearBtn.style.display = selectedVoucherCode ? 'inline-block' : 'none';
-    if (!wrap) return;
     const items = Array.isArray(selectedItems) ? selectedItems : (cachedAppCart || []).filter(item => selectedAppCartIds.has(item.cart_id));
-    wrap.innerHTML = (cachedAppPromotions || []).map(pr => {
-        const active = selectedVoucherCode === pr.promo_code;
-        const ev = tinhGiamGiaVoucherApp(pr, items);
-        const cls = active ? 'btn-success text-white' : (ev.ok ? 'btn-outline-success' : 'btn-outline-secondary');
-        return `<button type="button" class="btn ${cls} btn-sm py-0 px-2" style="font-size:0.68rem;" onclick="khiDoiVoucherApp('${active ? '' : pr.promo_code}')">${pr.promo_code} (-${pr.discount_percent}%)</button>`;
-    }).join('');
+    const eligCnt = (cachedAppPromotions || []).filter(pr => tinhGiamGiaVoucherApp(pr, items).ok).length;
+    const activePr = selectedVoucherCode ? (cachedAppPromotions || []).find(p => p.promo_code === selectedVoucherCode) : null;
+    const ev = tinhGiamGiaVoucherApp(activePr, items);
+
+    const barEl = document.getElementById('appSelectedVoucherBar');
+    if (barEl) {
+        if (activePr && ev.ok) {
+            barEl.innerHTML = `<span class="text-success font-monospace">${activePr.promo_code}</span> (-${activePr.discount_percent}%) • <span class="text-danger">-${vnd(ev.discount)}</span>`;
+        } else if (activePr) {
+            barEl.innerHTML = `<span class="text-danger font-monospace">${activePr.promo_code}</span> (Chưa đủ ĐK)`;
+        } else {
+            barEl.innerText = eligCnt > 0 ? `Có ${eligCnt} mã Voucher đủ điều kiện` : 'Chọn hoặc nhập mã Voucher';
+        }
+    }
+}
+
+/** [CHỨC NĂNG] Mở hộp chọn Voucher chuẩn Shopee trên Mobile App */
+function moHopChonVoucherApp() {
+    appVpCampFilter = 'ALL';
+    appVpTypeFilter = 'ALL';
+    const inp = document.getElementById('txtAppManualVoucher');
+    if (inp) inp.value = '';
+    document.querySelectorAll('#appVpTypeTabs .chip-item').forEach((c, i) => c.classList.toggle('active', i === 0));
+    hienThiDanhSachVoucherHopChonApp();
+    const m = document.getElementById('appVoucherPickerModal');
+    if (m) m.style.display = 'flex';
+}
+
+/** [CHỨC NĂNG] Đóng hộp chọn Voucher Mobile App */
+function dongHopChonVoucherApp() {
+    const m = document.getElementById('appVoucherPickerModal');
+    if (m) m.style.display = 'none';
+}
+
+/** [CHỨC NĂNG] Lọc theo Chương trình KM trong hộp chọn Voucher Mobile App */
+function chonLocCTKMVoucherApp(cid) {
+    appVpCampFilter = String(cid || 'ALL');
+    hienThiDanhSachVoucherHopChonApp();
+}
+
+/** [CHỨC NĂNG] Lọc theo 3 Kiểu KM trong hộp chọn Voucher Mobile App */
+function chonLocKieuVoucherApp(el, k) {
+    appVpTypeFilter = k || 'ALL';
+    document.querySelectorAll('#appVpTypeTabs .chip-item').forEach(c => c.classList.remove('active'));
+    el?.classList.add('active');
+    hienThiDanhSachVoucherHopChonApp();
+}
+
+/** [CHỨC NĂNG] Áp dụng mã Voucher nhập tay trên Mobile App */
+function apDungMaNhapTayApp() {
+    const code = (document.getElementById('txtAppManualVoucher')?.value || '').trim().toUpperCase();
+    if (!code) return;
+    const found = (cachedAppPromotions || []).find(p => p.promo_code.toUpperCase() === code);
+    if (!found) return hienThongBaoNhoApp(`Không tìm thấy mã "${code}"!`, true);
+    const items = (cachedAppCart || []).filter(item => selectedAppCartIds.has(item.cart_id));
+    const ev = tinhGiamGiaVoucherApp(found, items);
+    if (!ev.ok) return hienThongBaoNhoApp(`Mã ${code} chưa đủ điều kiện áp dụng!`, true);
+    khiDoiVoucherApp(found.promo_code);
+    hienThiDanhSachVoucherHopChonApp();
+}
+
+/** [CHỨC NĂNG] Vẽ danh sách Voucher thông minh trên Mobile App (Đủ ĐK giảm nhiều nhất lên đầu) */
+function hienThiDanhSachVoucherHopChonApp() {
+    const items = (cachedAppCart || []).filter(item => selectedAppCartIds.has(item.cart_id));
+    const tabBox = document.getElementById('appVpCampaignTabs');
+    if (tabBox) {
+        tabBox.innerHTML = `<span class="chip-item ${appVpCampFilter === 'ALL' ? 'active' : ''}" onclick="chonLocCTKMVoucherApp('ALL')">Tất cả (${(cachedAppPromotions || []).length})</span>` +
+            (cachedAppCampaigns || []).map(cp => `<span class="chip-item ${appVpCampFilter === String(cp.campaign_id) ? 'active' : ''}" onclick="chonLocCTKMVoucherApp('${cp.campaign_id}')">${cp.campaign_code}</span>`).join('');
+    }
+    const list = (cachedAppPromotions || []).filter(pr => {
+        if (appVpCampFilter !== 'ALL' && String(pr.campaign_id) !== appVpCampFilter) return false;
+        const t = (pr.promo_type || (Number(pr.min_order_value) > 0 ? 'ORDER_TOTAL' : 'NO_CONDITION')).toUpperCase();
+        if (appVpTypeFilter === 'ORDER_TOTAL' && t !== 'ORDER_TOTAL') return false;
+        if (appVpTypeFilter === 'PRODUCT' && t !== 'PRODUCT') return false;
+        if (appVpTypeFilter === 'COMBO' && !['COMBO_QTY', 'NO_CONDITION'].includes(t)) return false;
+        return true;
+    }).map(pr => ({ pr, ev: tinhGiamGiaVoucherApp(pr, items) })).sort((a, b) => {
+        if (a.ev.ok !== b.ev.ok) return a.ev.ok ? -1 : 1;
+        return (b.ev.discount - a.ev.discount) || (Number(b.pr.discount_percent) - Number(a.pr.discount_percent));
+    });
+
+    const box = document.getElementById('appVpVoucherList');
+    const best = list.find(x => x.ev.ok && x.ev.discount > 0)?.pr.promo_code || '';
+    if (box) {
+        box.innerHTML = list.length === 0
+            ? '<div class="text-center text-muted small py-3">Không có mã Voucher nào trong mục này.</div>'
+            : list.map(({ pr, ev }) => {
+                const isSel = selectedVoucherCode === pr.promo_code;
+                return `
+                <div class="p-2 mb-2 rounded-3 border d-flex align-items-center justify-content-between gap-2"
+                     style="${ev.ok ? (isSel ? 'border-color:#15803d !important;background:#ecfdf5;cursor:pointer;' : 'cursor:pointer;') : 'opacity:0.55;background:#f8fafc;'}"
+                     ${ev.ok ? `onclick="khiDoiVoucherApp('${isSel ? '' : pr.promo_code}'); hienThiDanhSachVoucherHopChonApp();"` : ''}>
+                    <div class="overflow-hidden">
+                        <div class="d-flex align-items-center gap-1">
+                            <span class="fw-bold font-monospace small text-success">${pr.promo_code}</span>
+                            <span class="badge bg-danger" style="font-size:0.62rem;">-${pr.discount_percent}%</span>
+                            ${pr.promo_code === best ? '<span class="badge bg-warning text-dark" style="font-size:0.6rem;">⭐ Tốt nhất</span>' : ''}
+                        </div>
+                        <div class="text-muted text-truncate" style="font-size:0.7rem;">${pr.description}</div>
+                        <div style="font-size:0.68rem; font-weight:700; color:${ev.ok ? '#15803d' : '#dc2626'};">
+                            ${ev.ok ? `Giảm ngay -${vnd(ev.discount)}` : ev.html.replace(/<[^>]+>/g, '')}
+                        </div>
+                    </div>
+                    <span class="badge rounded-pill ${isSel ? 'bg-success text-white' : (ev.ok ? 'bg-success-subtle text-success border border-success' : 'bg-secondary-subtle text-secondary')} flex-shrink-0">
+                        ${isSel ? '✓ Dùng' : (ev.ok ? 'Chọn' : 'Chưa đủ')}
+                    </span>
+                </div>`;
+            }).join('');
+    }
+    const ft = document.getElementById('appVpFooterInfo');
+    if (ft) {
+        const cur = list.find(x => x.pr.promo_code === selectedVoucherCode);
+        ft.innerHTML = cur && cur.ev.ok
+            ? `Đang dùng <b class="text-success">${cur.pr.promo_code}</b> (-${vnd(cur.ev.discount)})`
+            : `Có <b class="text-success">${list.filter(x => x.ev.ok).length}</b> mã đủ điều kiện`;
+    }
 }
 
 /** [CHỨC NĂNG] Cập nhật lại số tiền thực trả khi người dùng đổi mã Voucher */
 function khiDoiVoucherApp(code) {
     selectedVoucherCode = code || '';
-    const promoSel = document.getElementById('appCheckoutPromoSelect');
-    if (promoSel) promoSel.value = selectedVoucherCode;
     const selectedItems = (cachedAppCart || []).filter(item => selectedAppCartIds.has(item.cart_id));
     hienThiVoucherTrongGioApp(selectedItems);
     tinhTongThanhToanApp();

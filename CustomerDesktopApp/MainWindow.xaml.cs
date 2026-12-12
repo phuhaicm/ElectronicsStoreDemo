@@ -46,6 +46,9 @@ namespace DienMayVietApp
         private string _activeCategory = "";
         private string _activeOrderStatusFilter = "ALL";
         private string _selectedVoucherCode = "";
+        private string _homeCampaignFilter = "ALL";
+        private string _vpCampaignFilter = "ALL";
+        private string _vpTypeFilter = "ALL";
         private bool _isUpdatingUi = false;
         private readonly HashSet<int> _selectedCartIds = new();
         private readonly HashSet<int> _uncheckedCartIds = new();
@@ -535,19 +538,65 @@ namespace DienMayVietApp
                     TxtHeroCampSub.Text = "Admin hiện chưa mở chương trình khuyến mãi nào";
                 }
             }
+            if (HomeCampaignTabsPanel != null)
+            {
+                HomeCampaignTabsPanel.Children.Clear();
+                void AddCampTab(string label, string cid)
+                {
+                    bool act = _homeCampaignFilter == cid;
+                    var b = new Button
+                    {
+                        Content = label,
+                        Margin = new Thickness(0, 0, 6, 4),
+                        Padding = new Thickness(11, 4, 11, 4),
+                        FontSize = 11.5,
+                        FontWeight = act ? FontWeights.Bold : FontWeights.SemiBold,
+                        Cursor = Cursors.Hand,
+                        Background = act ? GreenDarkBrush : Brushes.White,
+                        Foreground = act ? Brushes.White : DarkTextBrush,
+                        BorderBrush = act ? GreenDarkBrush : MintBorderBrush,
+                        BorderThickness = new Thickness(1)
+                    };
+                    var tpl = new ControlTemplate(typeof(Button));
+                    var bd = new FrameworkElementFactory(typeof(Border));
+                    bd.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Button.BackgroundProperty));
+                    bd.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Button.BorderBrushProperty));
+                    bd.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+                    bd.SetValue(Border.CornerRadiusProperty, new CornerRadius(14));
+                    bd.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Button.PaddingProperty));
+                    var cp2 = new FrameworkElementFactory(typeof(ContentPresenter));
+                    cp2.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+                    cp2.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+                    bd.AppendChild(cp2);
+                    tpl.VisualTree = bd;
+                    b.Template = tpl;
+                    b.Click += (s, e) => { _homeCampaignFilter = cid; RenderVoucherStrip(); };
+                    HomeCampaignTabsPanel.Children.Add(b);
+                }
+                AddCampTab($"Tất cả ({_cachedPromos.Count})", "ALL");
+                foreach (var cp in _cachedCampaigns)
+                {
+                    int cnt = _cachedPromos.Count(p => p.campaign_id == cp.campaign_id);
+                    AddCampTab($"🎉 {cp.campaign_name} ({cnt})", cp.campaign_id.ToString());
+                }
+            }
+
             VoucherStripPanel.Children.Clear();
-            if (_cachedPromos == null || _cachedPromos.Count == 0)
+            var visiblePromos = _homeCampaignFilter == "ALL"
+                ? _cachedPromos
+                : _cachedPromos.Where(p => p.campaign_id.ToString() == _homeCampaignFilter).ToList();
+            if (visiblePromos == null || visiblePromos.Count == 0)
             {
                 VoucherStripPanel.Children.Add(new TextBlock
                 {
-                    Text = "Hiện chưa có chương trình khuyến mãi nào đang diễn ra từ hệ thống Admin.",
+                    Text = "Hiện chưa có mã khuyến mãi nào trong chương trình này.",
                     Foreground = Brushes.Gray,
                     FontSize = 12,
                     Margin = new Thickness(4, 8, 4, 8)
                 });
                 return;
             }
-            foreach (var pr in _cachedPromos)
+            foreach (var pr in visiblePromos)
             {
                 string pType = GetNormalizedPromoType(pr);
                 bool isOrderTotal = pType == "ORDER_TOTAL";
@@ -653,25 +702,26 @@ namespace DienMayVietApp
         }
 
         // ==============================================================================
-        // TÌM KIẾM NÂNG CAO (< > = & AND OR) & DANH MỤC SẢN PHẨM DẠNG THẺ ĐẸP
+        // BỘ LỌC NÂNG CAO CHUẨN THƯƠNG MẠI ĐIỆN TỬ (ĐỒNG BỘ 100% VỚI WEB MUA HÀNG)
         // ==============================================================================
         private void BuildCategoryFilterChips()
         {
             CategoryChipsPanel.Children.Clear();
 
-            void AddFilterChip(string label, string cat, string query, bool highlightQuery = false)
+            void AddCatPill(string label, string cat)
             {
+                bool isActive = string.Equals(_activeCategory, cat, StringComparison.OrdinalIgnoreCase);
                 var btn = new Button
                 {
                     Content = label,
                     Margin = new Thickness(0, 0, 8, 6),
-                    Padding = new Thickness(12, 6, 12, 6),
+                    Padding = new Thickness(13, 6, 13, 6),
                     FontSize = 12,
-                    FontWeight = FontWeights.SemiBold,
+                    FontWeight = isActive ? FontWeights.Bold : FontWeights.SemiBold,
                     Cursor = Cursors.Hand,
-                    Background = highlightQuery ? new SolidColorBrush(Color.FromRgb(254, 249, 195)) : new SolidColorBrush(Color.FromRgb(241, 245, 249)),
-                    Foreground = highlightQuery ? new SolidColorBrush(Color.FromRgb(161, 98, 7)) : DarkTextBrush,
-                    BorderBrush = highlightQuery ? new SolidColorBrush(Color.FromRgb(253, 224, 71)) : MintBorderBrush,
+                    Background = isActive ? GreenBrush : Brushes.White,
+                    Foreground = isActive ? Brushes.White : DarkTextBrush,
+                    BorderBrush = isActive ? GreenBrush : MintBorderBrush,
                     BorderThickness = new Thickness(1)
                 };
                 var template = new ControlTemplate(typeof(Button));
@@ -691,29 +741,136 @@ namespace DienMayVietApp
                 btn.Click += (s, e) =>
                 {
                     _activeCategory = cat;
-                    TxtSearch.Text = query;
+                    if (ChkCatPhone != null)
+                    {
+                        _isUpdatingUi = true;
+                        ChkCatPhone.IsChecked = false;
+                        ChkCatLaptop.IsChecked = false;
+                        ChkCatTablet.IsChecked = false;
+                        ChkCatPc.IsChecked = false;
+                        ChkCatAcc.IsChecked = false;
+                        _isUpdatingUi = false;
+                    }
+                    BuildCategoryFilterChips();
                     FilterAndRenderProducts();
                 };
                 CategoryChipsPanel.Children.Add(btn);
             }
 
-            AddFilterChip("Tất cả sản phẩm", "", "");
-            AddFilterChip("📱 Smartphone", "Smartphone", "");
-            AddFilterChip("💻 Laptop", "Laptop", "");
-            AddFilterChip("📲 Tablet", "Tablet", "");
-            AddFilterChip("🖥️ Linh kiện PC", "Linh kiện PC", "");
-            AddFilterChip("🎧 Phụ kiện", "Phụ kiện", "");
-            AddFilterChip("⚡ Dưới 28 triệu", "", "gia < 28000000", true);
-            AddFilterChip("⚡ Laptop còn > 5 máy", "", "Laptop & ton > 5", true);
-            AddFilterChip("⚡ Smartphone hoặc Laptop", "", "Smartphone || Laptop", true);
+            AddCatPill("Tất cả", "");
+            AddCatPill("📱 Smartphone", "Smartphone");
+            AddCatPill("💻 Laptop", "Laptop");
+            AddCatPill("📲 Tablet", "Tablet");
+            AddCatPill("🖥️ Linh kiện PC", "Linh kiện PC");
+            AddCatPill("🎧 Phụ kiện", "Phụ kiện");
+
+            if (QuickPresetsPanel != null)
+            {
+                QuickPresetsPanel.Children.Clear();
+                QuickPresetsPanel.Children.Add(new TextBlock
+                {
+                    Text = "Lọc nhanh phổ biến:",
+                    FontSize = 11.5,
+                    FontWeight = FontWeights.Bold,
+                    Foreground = MutedTextBrush,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(0, 0, 8, 4)
+                });
+
+                void AddQuickPreset(string label, Action onClick)
+                {
+                    var b = new Button
+                    {
+                        Content = label,
+                        Margin = new Thickness(0, 0, 7, 4),
+                        Padding = new Thickness(11, 4, 11, 4),
+                        FontSize = 11.5,
+                        FontWeight = FontWeights.SemiBold,
+                        Cursor = Cursors.Hand,
+                        Background = new SolidColorBrush(Color.FromRgb(248, 250, 252)),
+                        Foreground = DarkTextBrush,
+                        BorderBrush = new SolidColorBrush(Color.FromRgb(203, 213, 225)),
+                        BorderThickness = new Thickness(1)
+                    };
+                    var tpl = new ControlTemplate(typeof(Button));
+                    var bd = new FrameworkElementFactory(typeof(Border));
+                    bd.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Button.BackgroundProperty));
+                    bd.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Button.BorderBrushProperty));
+                    bd.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+                    bd.SetValue(Border.CornerRadiusProperty, new CornerRadius(14));
+                    bd.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Button.PaddingProperty));
+                    var cp2 = new FrameworkElementFactory(typeof(ContentPresenter));
+                    cp2.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+                    cp2.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+                    bd.AppendChild(cp2);
+                    tpl.VisualTree = bd;
+                    b.Template = tpl;
+                    b.Click += (s, e) => { onClick(); FilterAndRenderProducts(); };
+                    QuickPresetsPanel.Children.Add(b);
+                }
+
+                AddQuickPreset("Dưới 10 triệu", () => { ResetAdvControlsSilent(); CboAdvPriceRange.SelectedIndex = 1; });
+                AddQuickPreset("10 – 20 triệu", () => { ResetAdvControlsSilent(); CboAdvPriceRange.SelectedIndex = 2; });
+                AddQuickPreset("20 – 30 triệu", () => { ResetAdvControlsSilent(); CboAdvPriceRange.SelectedIndex = 3; });
+                AddQuickPreset("Trên 30 triệu", () => { ResetAdvControlsSilent(); CboAdvPriceRange.SelectedIndex = 4; });
+                AddQuickPreset("Sẵn kho ≥ 5", () => { ResetAdvControlsSilent(); CboAdvMinStock.SelectedIndex = 2; });
+                AddQuickPreset("Smartphone hoặc Laptop", () => { ResetAdvControlsSilent(); ChkCatPhone.IsChecked = true; ChkCatLaptop.IsChecked = true; });
+                AddQuickPreset("Laptop dưới 30 triệu", () => { ResetAdvControlsSilent(); ChkCatLaptop.IsChecked = true; CboAdvPriceRange.SelectedIndex = 3; });
+            }
+        }
+
+        private void ResetAdvControlsSilent()
+        {
+            _isUpdatingUi = true;
+            _activeCategory = "";
+            if (TxtSearch != null) TxtSearch.Text = "";
+            if (ChkCatPhone != null) ChkCatPhone.IsChecked = false;
+            if (ChkCatLaptop != null) ChkCatLaptop.IsChecked = false;
+            if (ChkCatTablet != null) ChkCatTablet.IsChecked = false;
+            if (ChkCatPc != null) ChkCatPc.IsChecked = false;
+            if (ChkCatAcc != null) ChkCatAcc.IsChecked = false;
+            if (CboAdvPriceRange != null) CboAdvPriceRange.SelectedIndex = 0;
+            if (CboAdvMinStock != null) CboAdvMinStock.SelectedIndex = 0;
+            if (CboAdvLogicMode != null) CboAdvLogicMode.SelectedIndex = 0;
+            _isUpdatingUi = false;
+        }
+
+        private void BtnToggleAdvFilter_Click(object sender, RoutedEventArgs e)
+        {
+            if (PanelWpfAdvFilter == null) return;
+            bool willShow = PanelWpfAdvFilter.Visibility != Visibility.Visible;
+            PanelWpfAdvFilter.Visibility = willShow ? Visibility.Visible : Visibility.Collapsed;
+            BtnToggleAdvFilter.Style = (Style)FindResource(willShow ? "PrimaryPillButton" : "OutlineButton");
+        }
+
+        private void AdvFilterControl_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_isUpdatingUi) return;
+            if (sender is CheckBox && (ChkCatPhone?.IsChecked == true || ChkCatLaptop?.IsChecked == true || ChkCatTablet?.IsChecked == true || ChkCatPc?.IsChecked == true || ChkCatAcc?.IsChecked == true))
+            {
+                _activeCategory = "";
+                BuildCategoryFilterChips();
+            }
+            FilterAndRenderProducts();
         }
 
         private void TxtSearch_TextChanged(object sender, TextChangedEventArgs e) => FilterAndRenderProducts();
         private void CboSortProducts_SelectionChanged(object sender, SelectionChangedEventArgs e) => FilterAndRenderProducts();
         private void BtnClearSearch_Click(object sender, RoutedEventArgs e)
         {
+            _isUpdatingUi = true;
             TxtSearch.Text = "";
             _activeCategory = "";
+            if (ChkCatPhone != null) ChkCatPhone.IsChecked = false;
+            if (ChkCatLaptop != null) ChkCatLaptop.IsChecked = false;
+            if (ChkCatTablet != null) ChkCatTablet.IsChecked = false;
+            if (ChkCatPc != null) ChkCatPc.IsChecked = false;
+            if (ChkCatAcc != null) ChkCatAcc.IsChecked = false;
+            if (CboAdvPriceRange != null) CboAdvPriceRange.SelectedIndex = 0;
+            if (CboAdvMinStock != null) CboAdvMinStock.SelectedIndex = 0;
+            if (CboAdvLogicMode != null) CboAdvLogicMode.SelectedIndex = 0;
+            _isUpdatingUi = false;
+            BuildCategoryFilterChips();
             FilterAndRenderProducts();
         }
 
@@ -723,9 +880,50 @@ namespace DienMayVietApp
             string rawQuery = (TxtSearch.Text ?? "").Trim();
             var list = _cachedProducts.AsEnumerable();
 
-            if (!string.IsNullOrEmpty(_activeCategory))
+            var multiCats = new List<string>();
+            if (ChkCatPhone?.IsChecked == true) multiCats.Add("Smartphone");
+            if (ChkCatLaptop?.IsChecked == true) multiCats.Add("Laptop");
+            if (ChkCatTablet?.IsChecked == true) multiCats.Add("Tablet");
+            if (ChkCatPc?.IsChecked == true) multiCats.Add("Linh kiện PC");
+            if (ChkCatAcc?.IsChecked == true) multiCats.Add("Phụ kiện");
+            if (multiCats.Count == 0 && !string.IsNullOrEmpty(_activeCategory)) multiCats.Add(_activeCategory);
+
+            int priceIdx = CboAdvPriceRange?.SelectedIndex ?? 0;
+            int stockIdx = CboAdvMinStock?.SelectedIndex ?? 0;
+            bool isOrLogic = (CboAdvLogicMode?.SelectedIndex ?? 0) == 1;
+
+            int activeCount = (multiCats.Count > 0 ? 1 : 0) + (priceIdx > 0 ? 1 : 0) + (stockIdx > 0 ? 1 : 0);
+            if (BtnToggleAdvFilter != null)
             {
-                list = list.Where(p => string.Equals(p.category, _activeCategory, StringComparison.OrdinalIgnoreCase));
+                BtnToggleAdvFilter.Content = activeCount > 0 ? $"⚙ Bộ lọc nâng cao ({activeCount})" : "⚙ Bộ lọc nâng cao";
+            }
+
+            if (activeCount > 0)
+            {
+                list = list.Where(p =>
+                {
+                    var checks = new List<bool>();
+                    if (multiCats.Count > 0)
+                        checks.Add(multiCats.Any(c => string.Equals(p.category, c, StringComparison.OrdinalIgnoreCase)));
+                    if (priceIdx > 0)
+                    {
+                        bool priceOk = priceIdx switch
+                        {
+                            1 => p.price <= 10000000,
+                            2 => p.price >= 10000000 && p.price <= 20000000,
+                            3 => p.price >= 20000000 && p.price <= 30000000,
+                            4 => p.price >= 30000000,
+                            _ => true
+                        };
+                        checks.Add(priceOk);
+                    }
+                    if (stockIdx > 0)
+                    {
+                        int minS = stockIdx == 1 ? 1 : (stockIdx == 2 ? 5 : 10);
+                        checks.Add(p.stock_quantity >= minS);
+                    }
+                    return isOrLogic ? checks.Any(x => x) : checks.All(x => x);
+                });
             }
 
             if (!string.IsNullOrEmpty(rawQuery))
@@ -741,7 +939,7 @@ namespace DienMayVietApp
             int sortIdx = CboSortProducts?.SelectedIndex ?? 0;
             list = sortIdx switch
             {
-                1 => list.OrderByDescending(p => p.sold_count).ThenByDescending(p => p.product_id),
+                0 => list.OrderByDescending(p => p.sold_count).ThenByDescending(p => p.product_id),
                 2 => list.OrderBy(p => p.price),
                 3 => list.OrderByDescending(p => p.price),
                 4 => list.OrderByDescending(p => p.avg_rating),
@@ -1530,100 +1728,89 @@ namespace DienMayVietApp
                 _selectedVoucherCode = "";
             }
 
-            if (TxtCartCampaignBanner != null)
+            int eligibleCnt = _cachedPromos.Count(p => EvaluatePromoForItems(p, selectedItems).ok);
+            var activePr = string.IsNullOrEmpty(_selectedVoucherCode) ? null : _cachedPromos.FirstOrDefault(p => p.promo_code == _selectedVoucherCode);
+            var ev = EvaluatePromoForItems(activePr, selectedItems);
+
+            if (TxtSelectedVoucherBar != null)
             {
-                if (_cachedCampaigns != null && _cachedCampaigns.Count > 0)
-                {
-                    var cp = _cachedCampaigns[0];
-                    TxtCartCampaignBanner.Text = $"🎉 {cp.campaign_name} ({cp.campaign_code} • {cp.start_date} → {cp.end_date})";
-                }
+                if (activePr != null && ev.ok)
+                    TxtSelectedVoucherBar.Text = $"🎟️ {activePr.promo_code} (-{activePr.discount_percent}%) • Giảm {Vnd(ev.discount)}";
+                else if (activePr != null)
+                    TxtSelectedVoucherBar.Text = $"🎟️ {activePr.promo_code} (Chưa đủ điều kiện)";
                 else
-                {
-                    TxtCartCampaignBanner.Text = "Hiện chưa có chương trình khuyến mãi nào đang diễn ra.";
-                }
+                    TxtSelectedVoucherBar.Text = eligibleCnt > 0 ? $"🎟️ Có {eligibleCnt} mã Voucher đủ điều kiện" : "🎟️ Chọn hoặc nhập mã Voucher";
             }
-
-            string campSuffix = (_cachedCampaigns != null && _cachedCampaigns.Count > 0) ? $" [{_cachedCampaigns[0].campaign_code}]" : "";
-            var voucherLabels = new List<string> { $"-- Không áp dụng Voucher{campSuffix} --" };
-            int targetIdx = 0;
-            for (int i = 0; i < _cachedPromos.Count; i++)
-            {
-                var pr = _cachedPromos[i];
-                string pType = GetNormalizedPromoType(pr);
-                var ev = EvaluatePromoForItems(pr, selectedItems);
-                string groupPrefix = pType == "ORDER_TOTAL"
-                    ? "[Kiểu 1: Tổng tiền]"
-                    : (pType == "PRODUCT" ? "[Kiểu 2: Sản phẩm]" : "[Kiểu 3: Combo/Toàn sàn]");
-                string scopeTag = pType == "PRODUCT"
-                    ? (!string.IsNullOrWhiteSpace(pr.target_product_name) ? pr.target_product_name : pr.target_category)
-                    : (pType == "COMBO_QTY"
-                        ? $"Combo >= {Math.Max(2, pr.min_qty)} SP"
-                        : (pType == "ORDER_TOTAL" ? $"Đơn từ {Vnd(pr.min_order_value)}" : "Toàn sàn"));
-                string label = $"{groupPrefix} {pr.promo_code} (-{pr.discount_percent}%) • {scopeTag} {(ev.ok ? "✓" : "(Chưa đủ ĐK)")}";
-                voucherLabels.Add(label);
-                if (pr.promo_code == _selectedVoucherCode) targetIdx = i + 1;
-            }
-
-            if (!CboCheckoutVoucher.IsDropDownOpen)
-            {
-                bool listChanged = voucherLabels.Count != CboCheckoutVoucher.Items.Count
-                    || voucherLabels.Where((t, idx) => !Equals(CboCheckoutVoucher.Items[idx]?.ToString(), t)).Any();
-
-                if (listChanged || CboCheckoutVoucher.SelectedIndex != targetIdx)
-                {
-                    _isUpdatingUi = true;
-                    try
-                    {
-                        if (listChanged)
-                        {
-                            CboCheckoutVoucher.Items.Clear();
-                            foreach (var lbl in voucherLabels) CboCheckoutVoucher.Items.Add(lbl);
-                        }
-                        CboCheckoutVoucher.SelectedIndex = targetIdx;
-                    }
-                    finally
-                    {
-                        _isUpdatingUi = false;
-                    }
-                }
-            }
-
             if (BtnClearVoucher != null)
             {
                 BtnClearVoucher.Visibility = string.IsNullOrEmpty(_selectedVoucherCode) ? Visibility.Collapsed : Visibility.Visible;
             }
-
-            RenderCheckoutQuickVouchers(selectedItems);
+            if (OverlayVoucherPicker != null && OverlayVoucherPicker.Visibility == Visibility.Visible)
+            {
+                RenderWpfVoucherPickerContent();
+            }
         }
 
-        private void RenderCheckoutQuickVouchers(List<CartItemModel> selectedItems)
+        private void BtnOpenVoucherPicker_Click(object sender, MouseButtonEventArgs e)
         {
-            if (CheckoutQuickVouchersPanel == null) return;
-            CheckoutQuickVouchersPanel.Children.Clear();
-            foreach (var pr in _cachedPromos)
-            {
-                bool isActive = pr.promo_code == _selectedVoucherCode;
-                var ev = EvaluatePromoForItems(pr, selectedItems);
-                bool eligible = ev.ok;
+            _vpCampaignFilter = "ALL";
+            _vpTypeFilter = "ALL";
+            if (TxtWpfManualVoucher != null) TxtWpfManualVoucher.Text = "";
+            RenderWpfVoucherPickerContent();
+            if (OverlayVoucherPicker != null) OverlayVoucherPicker.Visibility = Visibility.Visible;
+        }
 
-                var chip = new Button
+        private void BtnCloseVoucherPicker_Click(object sender, RoutedEventArgs e)
+        {
+            if (OverlayVoucherPicker != null) OverlayVoucherPicker.Visibility = Visibility.Collapsed;
+        }
+
+        private void BtnClearAndCloseVoucherPicker_Click(object sender, RoutedEventArgs e)
+        {
+            _selectedVoucherCode = "";
+            UpdateCartSelectionAndTotals();
+            if (OverlayVoucherPicker != null) OverlayVoucherPicker.Visibility = Visibility.Collapsed;
+        }
+
+        private void BtnApplyManualVoucher_Click(object sender, RoutedEventArgs e)
+        {
+            string code = (TxtWpfManualVoucher?.Text ?? "").Trim().ToUpperInvariant();
+            if (string.IsNullOrEmpty(code)) return;
+            var found = _cachedPromos.FirstOrDefault(p => string.Equals(p.promo_code, code, StringComparison.OrdinalIgnoreCase));
+            if (found == null)
+            {
+                ShowToast($"Không tìm thấy mã Voucher \"{code}\"!", true);
+                return;
+            }
+            var selectedItems = _cachedCart.Where(i => _selectedCartIds.Contains(i.cart_id)).ToList();
+            var ev = EvaluatePromoForItems(found, selectedItems);
+            if (!ev.ok)
+            {
+                ShowToast(ev.hint, true);
+                return;
+            }
+            _selectedVoucherCode = found.promo_code;
+            UpdateCartSelectionAndTotals();
+            RenderWpfVoucherPickerContent();
+        }
+
+        private void RenderWpfVoucherPickerContent()
+        {
+            var selectedItems = _cachedCart.Where(i => _selectedCartIds.Contains(i.cart_id)).ToList();
+
+            void AddSmallPill(WrapPanel panel, string text, bool active, Action onClick)
+            {
+                var btn = new Button
                 {
-                    Content = $"{pr.promo_code} (-{pr.discount_percent}%)",
-                    Margin = new Thickness(0, 0, 6, 6),
-                    Padding = new Thickness(9, 4, 9, 4),
+                    Content = text,
+                    Margin = new Thickness(0, 0, 6, 4),
+                    Padding = new Thickness(10, 4, 10, 4),
                     FontSize = 11,
-                    FontWeight = FontWeights.Bold,
+                    FontWeight = active ? FontWeights.Bold : FontWeights.SemiBold,
                     Cursor = Cursors.Hand,
-                    ToolTip = pr.description,
-                    Background = isActive
-                        ? GreenDarkBrush
-                        : (eligible ? new SolidColorBrush(Color.FromRgb(236, 253, 245)) : new SolidColorBrush(Color.FromRgb(241, 245, 249))),
-                    Foreground = isActive
-                        ? Brushes.White
-                        : (eligible ? GreenDarkBrush : MutedTextBrush),
-                    BorderBrush = isActive
-                        ? GreenDarkBrush
-                        : (eligible ? MintBorderBrush : new SolidColorBrush(Color.FromRgb(203, 213, 225))),
+                    Background = active ? GreenDarkBrush : new SolidColorBrush(Color.FromRgb(241, 245, 249)),
+                    Foreground = active ? Brushes.White : DarkTextBrush,
+                    BorderBrush = active ? GreenDarkBrush : MintBorderBrush,
                     BorderThickness = new Thickness(1)
                 };
                 var tpl = new ControlTemplate(typeof(Button));
@@ -1631,21 +1818,147 @@ namespace DienMayVietApp
                 bd.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Button.BackgroundProperty));
                 bd.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Button.BorderBrushProperty));
                 bd.SetValue(Border.BorderThicknessProperty, new Thickness(1));
-                bd.SetValue(Border.CornerRadiusProperty, new CornerRadius(14));
+                bd.SetValue(Border.CornerRadiusProperty, new CornerRadius(12));
                 bd.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Button.PaddingProperty));
-                var cp = new FrameworkElementFactory(typeof(ContentPresenter));
-                cp.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
-                cp.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
-                bd.AppendChild(cp);
+                var cp2 = new FrameworkElementFactory(typeof(ContentPresenter));
+                cp2.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+                cp2.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+                bd.AppendChild(cp2);
                 tpl.VisualTree = bd;
-                chip.Template = tpl;
+                btn.Template = tpl;
+                btn.Click += (s, e) => { onClick(); RenderWpfVoucherPickerContent(); };
+                panel.Children.Add(btn);
+            }
 
-                chip.Click += (s, e) =>
+            if (WpfVpCampaignTabs != null)
+            {
+                WpfVpCampaignTabs.Children.Clear();
+                AddSmallPill(WpfVpCampaignTabs, $"Tất cả CTKM ({_cachedPromos.Count})", _vpCampaignFilter == "ALL", () => _vpCampaignFilter = "ALL");
+                foreach (var cp in _cachedCampaigns)
                 {
-                    _selectedVoucherCode = isActive ? "" : pr.promo_code;
-                    UpdateCartSelectionAndTotals();
-                };
-                CheckoutQuickVouchersPanel.Children.Add(chip);
+                    int cnt = _cachedPromos.Count(p => p.campaign_id == cp.campaign_id);
+                    string cid = cp.campaign_id.ToString();
+                    AddSmallPill(WpfVpCampaignTabs, $"{cp.campaign_code} ({cnt})", _vpCampaignFilter == cid, () => _vpCampaignFilter = cid);
+                }
+            }
+
+            if (WpfVpTypeTabs != null)
+            {
+                WpfVpTypeTabs.Children.Clear();
+                AddSmallPill(WpfVpTypeTabs, "Tất cả kiểu", _vpTypeFilter == "ALL", () => _vpTypeFilter = "ALL");
+                AddSmallPill(WpfVpTypeTabs, "Theo Tổng tiền đơn", _vpTypeFilter == "ORDER_TOTAL", () => _vpTypeFilter = "ORDER_TOTAL");
+                AddSmallPill(WpfVpTypeTabs, "Theo Sản phẩm / DM", _vpTypeFilter == "PRODUCT", () => _vpTypeFilter = "PRODUCT");
+                AddSmallPill(WpfVpTypeTabs, "Combo & Toàn sàn", _vpTypeFilter == "COMBO", () => _vpTypeFilter = "COMBO");
+            }
+
+            var evaluated = _cachedPromos.Where(pr =>
+            {
+                if (_vpCampaignFilter != "ALL" && pr.campaign_id.ToString() != _vpCampaignFilter) return false;
+                string pt = GetNormalizedPromoType(pr);
+                if (_vpTypeFilter == "ORDER_TOTAL" && pt != "ORDER_TOTAL") return false;
+                if (_vpTypeFilter == "PRODUCT" && pt != "PRODUCT") return false;
+                if (_vpTypeFilter == "COMBO" && pt != "COMBO_QTY" && pt != "NO_CONDITION") return false;
+                return true;
+            }).Select(pr => (pr, ev: EvaluatePromoForItems(pr, selectedItems)))
+              .OrderByDescending(x => x.ev.ok)
+              .ThenByDescending(x => x.ev.discount)
+              .ThenByDescending(x => x.pr.discount_percent)
+              .ToList();
+
+            string bestCode = evaluated.FirstOrDefault(x => x.ev.ok && x.ev.discount > 0).pr?.promo_code ?? "";
+
+            if (WpfVpVoucherList != null)
+            {
+                WpfVpVoucherList.Children.Clear();
+                foreach (var (pr, ev) in evaluated)
+                {
+                    bool isSel = pr.promo_code == _selectedVoucherCode;
+                    bool isBest = pr.promo_code == bestCode;
+                    var card = new Border
+                    {
+                        Background = isSel ? MintSoftBrush : (ev.ok ? Brushes.White : new SolidColorBrush(Color.FromRgb(248, 250, 252))),
+                        BorderBrush = isSel ? GreenDarkBrush : (ev.ok ? MintBorderBrush : new SolidColorBrush(Color.FromRgb(226, 232, 240))),
+                        BorderThickness = new Thickness(isSel ? 1.8 : 1),
+                        CornerRadius = new CornerRadius(10),
+                        Padding = new Thickness(10, 8, 10, 8),
+                        Margin = new Thickness(0, 0, 0, 7),
+                        Opacity = ev.ok ? 1.0 : 0.58,
+                        Cursor = ev.ok ? Cursors.Hand : Cursors.No
+                    };
+                    var g = new Grid();
+                    g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(70) });
+                    g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                    var left = new Border
+                    {
+                        Background = ev.ok ? GreenDarkBrush : Brushes.Gray,
+                        CornerRadius = new CornerRadius(8),
+                        Padding = new Thickness(4, 8, 4, 8),
+                        Margin = new Thickness(0, 0, 10, 0)
+                    };
+                    left.Child = new TextBlock { Text = $"-{pr.discount_percent}%", Foreground = Brushes.White, FontWeight = FontWeights.Bold, FontSize = 14, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+                    Grid.SetColumn(left, 0);
+
+                    var mid = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+                    var topLine = new StackPanel { Orientation = Orientation.Horizontal };
+                    topLine.Children.Add(new TextBlock { Text = pr.promo_code, FontWeight = FontWeights.Bold, FontSize = 13, Foreground = DarkTextBrush });
+                    if (isBest)
+                    {
+                        topLine.Children.Add(new TextBlock { Text = "  ⭐ Giảm nhiều nhất", FontWeight = FontWeights.Bold, FontSize = 11, Foreground = RedAccentBrush });
+                    }
+                    mid.Children.Add(topLine);
+                    mid.Children.Add(new TextBlock { Text = pr.description, FontSize = 11, Foreground = MutedTextBrush, TextTrimming = TextTrimming.CharacterEllipsis });
+                    mid.Children.Add(new TextBlock
+                    {
+                        Text = ev.ok ? $"Tiết kiệm ngay: -{Vnd(ev.discount)}" : ev.hint,
+                        FontSize = 11,
+                        FontWeight = FontWeights.SemiBold,
+                        Foreground = ev.ok ? GreenDarkBrush : RedAccentBrush,
+                        TextWrapping = TextWrapping.Wrap,
+                        Margin = new Thickness(0, 2, 0, 0)
+                    });
+                    Grid.SetColumn(mid, 1);
+
+                    var rightBtn = new Button
+                    {
+                        Content = isSel ? "✓ Đang dùng" : (ev.ok ? "Chọn" : "Chưa đủ"),
+                        IsEnabled = ev.ok,
+                        Style = (Style)FindResource(isSel ? "PrimaryPillButton" : "OutlineButton"),
+                        Padding = new Thickness(12, 4, 12, 4),
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
+                    rightBtn.Click += (s, e) =>
+                    {
+                        _selectedVoucherCode = isSel ? "" : pr.promo_code;
+                        UpdateCartSelectionAndTotals();
+                        RenderWpfVoucherPickerContent();
+                    };
+                    Grid.SetColumn(rightBtn, 2);
+
+                    g.Children.Add(left);
+                    g.Children.Add(mid);
+                    g.Children.Add(rightBtn);
+                    card.Child = g;
+                    if (ev.ok)
+                    {
+                        card.MouseLeftButtonDown += (s, e) =>
+                        {
+                            _selectedVoucherCode = isSel ? "" : pr.promo_code;
+                            UpdateCartSelectionAndTotals();
+                            RenderWpfVoucherPickerContent();
+                        };
+                    }
+                    WpfVpVoucherList.Children.Add(card);
+                }
+            }
+
+            if (TxtWpfVpFooter != null)
+            {
+                var cur = evaluated.FirstOrDefault(x => x.pr.promo_code == _selectedVoucherCode);
+                TxtWpfVpFooter.Text = cur.pr != null && cur.ev.ok
+                    ? $"Đang áp dụng {cur.pr.promo_code} • Tiết kiệm -{Vnd(cur.ev.discount)}"
+                    : $"Có {evaluated.Count(x => x.ev.ok)} mã Voucher đủ điều kiện";
             }
         }
 
@@ -1682,27 +1995,6 @@ namespace DienMayVietApp
         {
             _selectedVoucherCode = "";
             UpdateCartSelectionAndTotals();
-        }
-
-        private void CboCheckoutVoucher_SelectionChanged(object sender, SelectionChangedEventArgs e)
-        {
-            if (_isUpdatingUi) return;
-            int idx = CboCheckoutVoucher.SelectedIndex;
-            if (idx <= 0)
-            {
-                _selectedVoucherCode = "";
-            }
-            else if (idx - 1 < _cachedPromos.Count)
-            {
-                _selectedVoucherCode = _cachedPromos[idx - 1].promo_code;
-            }
-            if (BtnClearVoucher != null)
-            {
-                BtnClearVoucher.Visibility = string.IsNullOrEmpty(_selectedVoucherCode) ? Visibility.Collapsed : Visibility.Visible;
-            }
-            var selectedItems = _cachedCart.Where(i => _selectedCartIds.Contains(i.cart_id)).ToList();
-            RenderCheckoutQuickVouchers(selectedItems);
-            RecalculateCartSummary();
         }
 
         private void RecalculateCartSummary()

@@ -537,10 +537,7 @@ db.serialize(() => {
     db.run(`UPDATE products SET supplier_id = COALESCE((SELECT s.supplier_id FROM suppliers s WHERE s.supplier_name = products.supplier_name LIMIT 1), 1)`);
 
     // 7. Seed CHUẨN 1 CHƯƠNG TRÌNH KHUYẾN MÃI LỚN MẶC ĐỊNH (CTKM-2026-DMV) GỒM ĐỦ 3 KIỂU KHUYẾN MÃI
-    // Dọn dẹp các chương trình mẫu cũ dư thừa (nếu có) để mặc định hệ thống chỉ có đúng 1 Chương trình chuẩn gọn gàng, kiểm soát chặt
-    db.run(`DELETE FROM promotion_campaigns WHERE campaign_code IN ('CTKM-2026-SALE', 'CTKM-2026-VIP', 'CTKM-2027-TET')`);
-    db.run(`DELETE FROM promotions WHERE promo_code IN ('TECH15', 'FREESHIP5', 'SGU20', 'LAPTOP12', 'COMBO3SP')`);
-
+    // Seed 1 Chương trình khuyến mãi mặc định chỉ khi bảng promotion_campaigns hoàn toàn trống (KHÔNG xóa CTKM đã tạo)
     db.get("SELECT COUNT(*) as cnt FROM promotion_campaigns", (eCp, rCp) => {
         if (rCp && rCp.cnt === 0) {
             db.run(
