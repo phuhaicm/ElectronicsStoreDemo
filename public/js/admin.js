@@ -181,51 +181,86 @@ function thongBaoHeThong(msg, isErr = false) {
     hienThiThongBaoNoi(isErr ? 'Thông báo lỗi' : 'Thành công', msg, isErr);
 }
 
-/** [CHỨC NĂNG] Kiểm tra phiên đăng nhập Quản trị viên (localStorage) và tải dữ liệu từ SQLite */
-function kiemTraPhienDangNhapAdmin() {
-    const saved = sessionStorage.getItem('adminSession');
-    if (saved) {
-        const user = JSON.parse(saved);
-        document.getElementById('adminLoginOverlay').style.display = 'none';
-        document.getElementById('adminMainContent').style.setProperty('display', 'flex', 'important');
-        document.getElementById('adminWelcome').innerText = user.full_name;
-        taiDuLieuQuanTri(true);
+let daDangNhapAdmin = false;
+
+function hienThiDangNhapAdmin(message = '') {
+    daDangNhapAdmin = false;
+    sessionStorage.removeItem('adminSession');
+    document.getElementById('adminMainContent').style.setProperty('display', 'none', 'important');
+    document.getElementById('adminLoginOverlay').style.display = 'flex';
+    const error = document.getElementById('loginErr');
+    error.className = message ? 'alert alert-danger py-2 small' : '';
+    error.textContent = message;
+}
+
+function hienThiQuanTri(user) {
+    daDangNhapAdmin = true;
+    document.getElementById('loginErr').textContent = '';
+    document.getElementById('loginErr').className = '';
+    document.getElementById('adminLoginOverlay').style.display = 'none';
+    document.getElementById('adminMainContent').style.setProperty('display', 'flex', 'important');
+    document.getElementById('adminWelcome').innerText = user.full_name;
+    taiDuLieuQuanTri(true);
+}
+
+async function kiemTraPhienDangNhapAdmin() {
+    sessionStorage.removeItem('adminSession');
+    try {
+        const res = await fetch('/api/admin/session');
+        if (res.status === 401) return hienThiDangNhapAdmin();
+        if (!res.ok) throw new Error('Không thể kiểm tra phiên đăng nhập.');
+        const data = await res.json();
+        hienThiQuanTri(data.user);
+    } catch (error) {
+        console.error('Lỗi kiểm tra phiên quản trị:', error);
+        hienThiDangNhapAdmin('Không thể kết nối máy chủ để kiểm tra đăng nhập.');
     }
 }
 
 document.getElementById('formAdminLogin').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const res = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            username: document.getElementById('admUser').value,
-            password: document.getElementById('admPass').value,
-            required_role: 'Admin'
-        })
-    });
-    const d = await res.json();
-    if (d.success) {
-        sessionStorage.setItem('adminSession', JSON.stringify(d.user));
-        kiemTraPhienDangNhapAdmin();
-    } else {
-        document.getElementById('loginErr').innerHTML = `<div class="alert alert-danger py-2 small">${d.message}</div>`;
+    try {
+        const res = await fetch('/api/admin/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                username: document.getElementById('admUser').value,
+                password: document.getElementById('admPass').value
+            })
+        });
+        const d = await res.json();
+        if (res.ok && d.success) {
+            document.getElementById('admPass').value = '';
+            hienThiQuanTri(d.user);
+        } else {
+            hienThiDangNhapAdmin(d.message || 'Không thể đăng nhập.');
+        }
+    } catch (error) {
+        console.error('Lỗi đăng nhập quản trị:', error);
+        hienThiDangNhapAdmin('Không thể kết nối máy chủ. Vui lòng thử lại.');
     }
 });
 
 /** [CHỨC NĂNG] Đăng xuất tài khoản Quản trị viên và xóa phiên làm việc */
-function dangXuatAdmin() {
-    sessionStorage.removeItem('adminSession');
-    location.reload();
+async function dangXuatAdmin() {
+    try {
+        const res = await fetch('/api/admin/logout', { method: 'POST' });
+        if (!res.ok && res.status !== 401) throw new Error('Không thể đăng xuất.');
+        hienThiDangNhapAdmin();
+    } catch (error) {
+        console.error('Lỗi đăng xuất quản trị:', error);
+        thongBaoHeThong('Không thể đăng xuất. Vui lòng thử lại.', true);
+    }
 }
 
 /** [CHỨC NĂNG] Gọi API GET /api/admin/data (chạy hàng loạt câu SQL SELECT ... JOIN trong DAL/storeDAL.js) để đồng bộ toàn hệ thống */
 async function taiDuLieuQuanTri(showFeedback = false) {
-    if (!sessionStorage.getItem('adminSession')) return;
+    if (!daDangNhapAdmin) return;
     try {
         const res = await fetch('/api/admin/data');
+        if (res.status === 401) return hienThiDangNhapAdmin('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
         const json = await res.json();
-        if (!json.success) return;
+        if (!res.ok || !json.success) throw new Error(json.message || 'Không thể tải dữ liệu quản trị.');
         const d = json.data;
 
         if (d.orders && d.orders.length > 0) {
@@ -414,12 +449,23 @@ function layKhoangThoiGianThongKe() {
         shortLabel = `${fromStr.slice(5)} → ${toStr.slice(5)}`;
         const cur = new Date(startDate.getFullYear(), startDate.getMonth(), 1);
         const limit = new Date(endDate.getFullYear(), endDate.getMonth(), 1);
-        let guard = 0;
-        while (cur <= limit && guard < 12) {
-            const cy = cur.getFullYear(), cm = cur.getMonth();
-            buckets.push({ key: `${cy}-${cm + 1}`, label: `T${cm + 1}/${cy}`, match: (dt) => dt.getFullYear() === cy && dt.getMonth() === cm });
-            cur.setMonth(cur.getMonth() + 1);
-            guard++;
+        const monthCount = (limit.getFullYear() - cur.getFullYear()) * 12 + limit.getMonth() - cur.getMonth() + 1;
+        if (monthCount <= 12) {
+            while (cur <= limit) {
+                const cy = cur.getFullYear(), cm = cur.getMonth();
+                buckets.push({ key: `${cy}-${cm + 1}`, label: `T${cm + 1}/${cy}`, match: (dt) => dt.getFullYear() === cy && dt.getMonth() === cm });
+                cur.setMonth(cur.getMonth() + 1);
+            }
+        } else {
+            const firstYear = cur.getFullYear(), lastYear = limit.getFullYear();
+            const step = Math.ceil((lastYear - firstYear + 1) / 120);
+            for (let first = firstYear; first <= lastYear; first += step) {
+                const last = Math.min(first + step - 1, lastYear);
+                buckets.push({
+                    key: `Y${first}`, label: first === last ? `Năm ${first}` : `${first}–${last}`,
+                    match: (dt) => dt.getFullYear() >= first && dt.getFullYear() <= last
+                });
+            }
         }
     }
 
@@ -665,7 +711,6 @@ function hienThiThongKeVaBieuDo4Quy() {
     const totalIncome = periodOrders.reduce((s, o) => s + (Number(o.final_amount) || 0), 0);
     const totalExpense = periodImports.reduce((s, i) => s + (Number(i.total_cost) || 0), 0);
     const netCashflow = totalIncome - totalExpense;
-    const estGrossProfit = Math.round(totalIncome * 0.18);
     const totalInvValue = (cachedProducts || []).reduce((s, p) => s + ((Number(p.price) || 0) * (Number(p.stock_quantity) || 0)), 0);
 
     const bucketIncome = {};
@@ -738,7 +783,7 @@ function hienThiThongKeVaBieuDo4Quy() {
     const netEl = document.getElementById('stNetCashflow');
     netEl.innerText = (netCashflow >= 0 ? '+' : '') + vnd(netCashflow);
     netEl.className = 'metric-value fs-5 ' + (netCashflow >= 0 ? 'text-success' : 'text-danger');
-    document.getElementById('stProfitSub').innerText = `Lãi gộp bán hàng (~18%): +${vnd(estGrossProfit)}`;
+    document.getElementById('stProfitSub').innerText = 'Thu bán hàng trừ chi nhập kho; không phải lợi nhuận.';
     document.getElementById('stSoldUnits').innerText = `${totalUnitsSold} máy`;
     document.getElementById('stInventorySub').innerText = `Giá trị tồn kho hiện tại: ${vnd(totalInvValue)}`;
 
@@ -840,7 +885,7 @@ function hienThiThongKeVaBieuDo4Quy() {
         const headingEl = document.getElementById('lblChartHeading');
         const subHeadingEl = document.getElementById('lblChartSubHeading');
         if (headingEl) headingEl.innerText = is3Y ? 'Biểu Đồ Thu – Chi – (Thu − Chi) 3 Năm (2024–2026)' : `Biểu Đồ Thu – Chi – (Thu − Chi) (${win.shortLabel})`;
-        if (subHeadingEl) subHeadingEl.innerText = 'So sánh Doanh thu bán hàng, Chi phí nhập kho & Thực lãi • Đơn vị VNĐ';
+        if (subHeadingEl) subHeadingEl.innerText = 'So sánh doanh thu bán hàng, chi nhập kho và chênh lệch thu − chi • Đơn vị VNĐ';
 
         if (ctx && typeof Chart !== 'undefined') {
             if (quarterlyChartInstance) quarterlyChartInstance.destroy();
@@ -901,14 +946,11 @@ function hienThiThongKeVaBieuDo4Quy() {
         thHead.innerHTML = `
 <tr>
     <th rowspan="2" style="width:30%; vertical-align:middle;" id="thMatrixPrimaryLabel">Top 10 sản phẩm</th>
-    <th colspan="5" class="text-center" id="thMatrixPeriodSpan">${win.shortLabel}</th>
+    <th colspan="${win.buckets.length + 1}" class="text-center" id="thMatrixPeriodSpan">${win.shortLabel}</th>
 </tr>
 <tr id="trMatrixSubHeaders">
-    <th style="width:13.5%;" class="text-end">Quý 1</th>
-    <th style="width:13.5%;" class="text-end">Quý 2</th>
-    <th style="width:13.5%;" class="text-end">Quý 3</th>
-    <th style="width:13.5%;" class="text-end">Quý 4</th>
-    <th style="width:16%;" class="text-end">Tổng cộng</th>
+    ${win.buckets.map(b => `<th class="text-end">${b.label.replace(/\s*\(.*?\)/g, '')}</th>`).join('')}
+    <th class="text-end">Tổng cộng</th>
 </tr>
     `;
     }
@@ -1010,7 +1052,7 @@ function hienThiThongKeVaBieuDo4Quy() {
 
     // Render Bảng Ma Trận Trái kèm nút "Xem biểu đồ" từng dòng (Ảnh mẫu 1 + Ảnh mẫu 2)
     document.getElementById('tbQuarterlyMatrix').innerHTML = visibleRows.length === 0
-        ? `<tr><td colspan="6" class="text-center text-muted py-4">Chưa có dữ liệu trong kỳ ${win.label}</td></tr>`
+        ? `<tr><td colspan="${win.buckets.length + 2}" class="text-center text-muted py-4">Chưa có dữ liệu trong kỳ ${win.label}</td></tr>`
         : visibleRows.map((r, idx) => {
             const isFocused = statSpotlightKey && statSpotlightKey === r.key;
             return `
@@ -1022,30 +1064,32 @@ function hienThiThongKeVaBieuDo4Quy() {
         <a href="javascript:void(0)" class="btn-row-chart-link" onclick="chonMucXemBieuDoRieng('${escJs(r.key)}')">Xem biểu đồ</a>
     </div>
 </td>
-<td class="text-end ${r.Q1 > 0 ? 'text-dark fw-medium' : 'text-muted opacity-50'}">${fmtPlain(r.Q1)}</td>
-<td class="text-end ${r.Q2 > 0 ? 'text-dark fw-medium' : 'text-muted opacity-50'}">${fmtPlain(r.Q2)}</td>
-<td class="text-end ${r.Q3 > 0 ? 'text-dark fw-medium' : 'text-muted opacity-50'}">${fmtPlain(r.Q3)}</td>
-<td class="text-end ${r.Q4 > 0 ? 'text-dark fw-medium' : 'text-muted opacity-50'}">${fmtPlain(r.Q4)}</td>
+${win.buckets.map(b => { const v = Number((r.buckets || {})[b.key]) || 0; return `<td class="text-end ${v > 0 ? 'text-dark fw-medium' : 'text-muted opacity-50'}">${fmtPlain(v)}</td>`; }).join('')}
 <td class="text-end fw-bold text-dark">${vnd(r.totalPeriod)}</td>
     </tr>
 `;
         }).join('');
 
-    const sumVisibleQ1 = visibleRows.reduce((s, r) => s + r.Q1, 0);
-    const sumVisibleQ2 = visibleRows.reduce((s, r) => s + r.Q2, 0);
-    const sumVisibleQ3 = visibleRows.reduce((s, r) => s + r.Q3, 0);
-    const sumVisibleQ4 = visibleRows.reduce((s, r) => s + r.Q4, 0);
+    const sumBucketCells = (rows) => win.buckets.map(b =>
+        `<td class="text-end">${fmtPlain(rows.reduce((sum, r) => sum + (Number((r.buckets || {})[b.key]) || 0), 0))}</td>`).join('');
     const sumVisibleTot = visibleRows.reduce((s, r) => s + r.totalPeriod, 0);
+    const sumAllTot = matrixAllRows.reduce((s, r) => s + r.totalPeriod, 0);
+    const visibleLabel = statTopLimit === 'ALL'
+        ? `Tổng ${visibleRows.length} ${dimMeta.noun} đang hiển thị (tất cả)`
+        : `Tổng ${visibleRows.length} ${dimMeta.noun} đang hiển thị (Top ${statTopLimit})`;
+    const allRowTpl = visibleRows.length < matrixAllRows.length ? `
+    <tr>
+<td>Tổng toàn bộ ${matrixAllRows.length} ${dimMeta.noun} trong kỳ</td>
+${sumBucketCells(matrixAllRows)}
+<td class="text-end text-primary">${vnd(sumAllTot)}</td>
+    </tr>` : '';
 
     document.getElementById('tfQuarterlyMatrix').innerHTML = `
     <tr>
-<td>Tổng doanh thu trong kỳ</td>
-<td class="text-end">${fmtPlain(sumVisibleQ1)}</td>
-<td class="text-end">${fmtPlain(sumVisibleQ2)}</td>
-<td class="text-end">${fmtPlain(sumVisibleQ3)}</td>
-<td class="text-end">${fmtPlain(sumVisibleQ4)}</td>
+<td>${visibleLabel}</td>
+${sumBucketCells(visibleRows)}
 <td class="text-end text-primary">${vnd(sumVisibleTot)}</td>
-    </tr>
+    </tr>${allRowTpl}
 `;
 
     // Đồng bộ Dropdown chọn nhanh 1 đối tượng xem riêng ("Tất cả Top" / từng dòng)
@@ -1398,7 +1442,7 @@ function taoMauBaoCaoThongKeHTML() {
         <th style="width:20%; border:1px solid #cbd5e1; padding:5px; text-align:left;">Năm</th>
         <th style="width:26%; border:1px solid #cbd5e1; padding:5px; text-align:right;">Tổng Thu Bán Hàng</th>
         <th style="width:27%; border:1px solid #cbd5e1; padding:5px; text-align:right;">Tổng Chi Nhập Kho</th>
-        <th style="width:27%; border:1px solid #cbd5e1; padding:5px; text-align:right;">Thu − Chi (Thực lãi)</th>
+        <th style="width:27%; border:1px solid #cbd5e1; padding:5px; text-align:right;">Thu − Chi (không phải lợi nhuận)</th>
     </tr>
 </thead>
 <tbody>

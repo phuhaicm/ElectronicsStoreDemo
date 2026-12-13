@@ -252,7 +252,7 @@
                                     </div>
                                 </div>
                                 <div class="metric-value fs-5" id="stNetCashflow">0 ₫</div>
-                                <p class="metric-desc mb-0" id="stProfitSub">Lãi gộp ước tính (~18%): 0 ₫</p>
+                                <p class="metric-desc mb-0" id="stProfitSub">Thu bán hàng trừ chi nhập kho; không phải lợi nhuận.</p>
                             </div>
                         </div>
                         <div class="col-xl-3 col-md-6">
@@ -411,7 +411,7 @@
                             <div class="row g-3 align-items-start">
                                 <!-- CỘT TRÁI: BẢNG MA TRẬN 2 HÀNG TIÊU ĐỀ + LINK "XEM BIỂU ĐỒ" TỪNG DÒNG -->
                                 <div class="col-xl-7">
-                                    <div class="matrix-table-wrap">
+                                    <div class="matrix-table-wrap" role="region" aria-label="Bảng thống kê theo kỳ, cuộn ngang để xem đầy đủ" tabindex="0">
                                         <table class="matrix-table-pro">
                                             <thead id="thQuarterlyMatrixHead">
                                                 <tr>
@@ -432,6 +432,7 @@
                                             <tfoot id="tfQuarterlyMatrix"></tfoot>
                                         </table>
                                     </div>
+                                    <small class="text-muted d-block mt-1">Cuộn ngang bảng để xem đầy đủ các cột khi màn hình hẹp.</small>
 
                                     <div class="d-flex flex-wrap justify-content-between align-items-center mt-2 gap-2">
                                         <small class="text-muted" id="lblMatrixFooterNote">Đang hiển thị 10 sản phẩm dẫn

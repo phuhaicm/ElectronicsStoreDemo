@@ -45,7 +45,7 @@
                 <div class="brand-mark">ĐMV</div>
                 <div>
                     <div class="fw-bold lh-1" style="font-size:1.05rem;">ĐIỆN MÁY VIỆT</div>
-                    <small class="text-success fw-semibold" style="font-size:0.7rem;">Mua sắm nhanh chuẩn Shopee</small>
+                    <small class="text-success fw-semibold" style="font-size:0.7rem;">Mua sắm tiện lợi • Hàng chính hãng</small>
                 </div>
             </a>
 
@@ -59,32 +59,40 @@
 
             <div class="d-flex align-items-center gap-2 flex-wrap">
                 <button class="btn btn-outline-danger btn-sm rounded-pill px-3 py-2 fw-bold position-relative"
-                    id="btnHeaderWishlist" onclick="moSanPhamYeuThichWeb()">
-                    <i class="fa-regular fa-heart me-1"></i>Yêu thích
+                    id="btnHeaderWishlist" aria-label="Danh sách yêu thích" title="Yêu thích"
+                    onclick="moSanPhamYeuThichWeb()">
+                    <i class="fa-regular fa-heart me-1" aria-hidden="true"></i><span
+                        class="header-action-label">Yêu thích</span>
                     <span class="badge rounded-pill bg-danger ms-1" id="webWishBadge" style="display:none;">0</span>
                 </button>
 
                 <button class="btn btn-outline-secondary btn-sm rounded-pill px-3 py-2 fw-bold position-relative"
+                    id="btnHeaderNotifications" aria-label="Thông báo" title="Thông báo"
                     onclick="moThongBaoWeb()">
-                    <i class="fa-regular fa-bell text-success me-1"></i>Thông báo
+                    <i class="fa-regular fa-bell text-success me-1" aria-hidden="true"></i><span
+                        class="header-action-label">Thông báo</span>
                     <span class="badge rounded-pill bg-danger ms-1" id="webNotifBadge" style="display:none;">0</span>
                 </button>
 
                 <button class="btn btn-outline-secondary btn-sm rounded-pill px-3 py-2 fw-bold"
+                    id="btnHeaderOrders" aria-label="Đơn mua" title="Đơn mua"
                     onclick="moLichSuDonHangWeb()">
-                    <i class="fa-solid fa-box-open text-success me-1"></i>Đơn mua
+                    <i class="fa-solid fa-box-open text-success me-1" aria-hidden="true"></i><span
+                        class="header-action-label">Đơn mua</span>
                 </button>
 
-                <button class="btn-header-cart" id="btnHeaderCart" onclick="moGioHangVaThanhToan()">
-                    <i class="fa-solid fa-cart-shopping"></i>
-                    <span class="d-none d-sm-inline">Giỏ hàng</span>
+                <button class="btn-header-cart" id="btnHeaderCart" aria-label="Giỏ hàng" title="Giỏ hàng"
+                    onclick="moGioHangVaThanhToan()">
+                    <i class="fa-solid fa-cart-shopping" aria-hidden="true"></i>
+                    <span class="d-none d-sm-inline header-action-label">Giỏ hàng</span>
                     <span class="badge rounded-pill bg-danger" id="cartCountBadge">0</span>
                 </button>
 
                 <div id="userAccountSection">
                     <button class="btn btn-outline-success btn-sm rounded-pill px-3 py-2 fw-bold"
-                        onclick="moHopThoaiDangNhapWeb('login')">
-                        <i class="fa-regular fa-user me-1"></i>Đăng nhập
+                        aria-label="Đăng nhập" title="Đăng nhập" onclick="moHopThoaiDangNhapWeb('login')">
+                        <i class="fa-regular fa-user me-1" aria-hidden="true"></i><span
+                            class="header-action-label">Đăng nhập</span>
                     </button>
                 </div>
             </div>
@@ -100,8 +108,7 @@
                     <span class="badge rounded-pill bg-light text-success fw-bold mb-2">MUA NGAY KHÔNG CẦN TÀI KHOẢN •
                         TÁCH ĐƠN LINH HOẠT</span>
                     <h3 class="fw-bold mb-1">Siêu Thị Thiết Bị Công Nghệ Điện Máy Việt</h3>
-                    <p class="mb-2 opacity-90 small">Hỗ trợ đủ 3 loại Voucher (Toàn sàn, Theo tổng tiền đơn, Theo dòng
-                        sản phẩm). Chọn từng món trong giỏ để đặt riêng bất cứ lúc nào.</p>
+                    <p class="mb-2 opacity-90 small">Thiết bị chính hãng, ưu đãi tốt và giao hàng tận nơi.</p>
                     <div class="d-flex flex-wrap gap-2">
                         <button class="btn btn-light text-success fw-bold btn-sm rounded-pill px-3"
                             onclick="chonDanhMucTheoTen('Smartphone')">📱 Smartphone</button>
@@ -133,9 +140,10 @@
         </section>
 
         <!-- BỘ LỌC DANH MỤC & TÌM KIẾM NÂNG CAO CHUẨN THƯƠNG MẠI ĐIỆN TỬ -->
-        <section class="bg-white border rounded-4 p-3 mb-3 shadow-sm" style="border-color:var(--brand-border) !important;">
+        <section class="bg-white border rounded-4 p-3 mb-3 shadow-sm" id="storeCatalogControls"
+            style="border-color:var(--brand-border) !important;">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 pb-2 border-bottom">
-                <div class="d-flex flex-wrap gap-2" id="categoryTabs">
+                <div class="d-flex flex-wrap gap-2" id="categoryTabs" aria-label="Danh mục sản phẩm">
                     <span class="cat-pill active" onclick="chonTabDanhMucWeb(this, '')">Tất cả</span>
                     <span class="cat-pill" onclick="chonTabDanhMucWeb(this, 'Smartphone')">📱 Smartphone</span>
                     <span class="cat-pill" onclick="chonTabDanhMucWeb(this, 'Laptop')">💻 Laptop</span>
@@ -143,8 +151,9 @@
                     <span class="cat-pill" onclick="chonTabDanhMucWeb(this, 'Linh kiện PC')">🖥️ Linh kiện PC</span>
                     <span class="cat-pill" onclick="chonTabDanhMucWeb(this, 'Phụ kiện')">🎧 Phụ kiện</span>
                 </div>
-                <div class="d-flex flex-wrap align-items-center gap-2">
+                <div class="d-flex flex-wrap align-items-center gap-2" id="storeCatalogToolbar">
                     <button type="button" class="btn-store-adv" id="btnToggleStoreAdv"
+                        aria-label="Bộ lọc nâng cao" title="Bộ lọc nâng cao"
                         onclick="batTatKhungLocNangCaoWeb()">
                         <i class="fa-solid fa-sliders"></i>
                         <span>Bộ lọc nâng cao</span>
@@ -166,7 +175,7 @@
             </div>
 
             <!-- Thanh chọn nhanh mức giá & nhu cầu sạch đẹp, dễ hiểu -->
-            <div class="d-flex flex-wrap align-items-center gap-2">
+            <div class="d-flex flex-wrap align-items-center gap-2" id="storeQuickFilters">
                 <span class="small fw-bold text-secondary">Mức giá:</span>
                 <span class="quick-filter-pill" data-price="0-10000000" onclick="chonMucGiaNhanhWeb(this, 0, 10000000)">Dưới 10 triệu</span>
                 <span class="quick-filter-pill" data-price="10000000-20000000" onclick="chonMucGiaNhanhWeb(this, 10000000, 20000000)">10 – 20 triệu</span>
@@ -229,7 +238,15 @@
         </section>
 
         <!-- LƯỚI SẢN PHẨM -->
-        <section class="shopee-grid" id="storeProductGrid"></section>
+        <section class="store-products" aria-labelledby="storeProductsHeading">
+            <div class="store-products-heading">
+                <div>
+                    <h2 id="storeProductsHeading">Khám phá sản phẩm</h2>
+                    <p>Chọn thiết bị phù hợp với nhu cầu của bạn</p>
+                </div>
+            </div>
+            <div class="shopee-grid" id="storeProductGrid"></div>
+        </section>
     </main>
 
     <!-- THANH TIỆN DỤNG NỔI: QUAY TRỞ VỀ HÓA ĐƠN / GIỎ HÀNG CHỌN HÀNG NGAY KHI ĐANG DUYỆT DANH SÁCH -->
@@ -284,7 +301,7 @@
                         <div class="col-lg-7">
                             <h4 class="fw-bold mb-1" id="dtName">Tên sản phẩm</h4>
                             <div class="small text-muted mb-3">
-                                <span class="text-warning fw-bold" id="dtRating">★ 5.0</span>
+                                <span class="text-warning fw-bold" id="dtRating">Chưa có đánh giá</span>
                                 <span class="mx-2">|</span>
                                 <span id="dtSold" class="fw-semibold text-dark">Đã bán 0</span>
                                 <span class="mx-2">|</span>
@@ -296,7 +313,6 @@
                                 <div class="d-flex align-items-baseline gap-2">
                                     <span class="fs-3 fw-bold text-danger" id="dtPrice">0 ₫</span>
                                     <span class="text-muted text-decoration-line-through small" id="dtOldPrice"></span>
-                                    <span class="badge bg-danger">-15%</span>
                                 </div>
                                 <small class="text-success fw-semibold">Đã bao gồm VAT • Hỗ trợ 3 loại Voucher khi thanh
                                     toán</small>

@@ -1,6 +1,8 @@
 const express = require('express');
 const path = require('path');
+const crypto = require('crypto');
 const dieuKhien = require('./Controllers/storeController');
+const nghiepVu = require('./BLL/storeBLL');
 
 /**
  * ======================================================================================
@@ -24,6 +26,104 @@ app.use((req, res, next) => {
     res.set('Pragma', 'no-cache');
     res.set('Expires', '0');
     next();
+});
+
+// Sessions are process-local and expire after eight hours, regardless of activity.
+const adminSessions = new Map();
+const adminCookieName = 'admin_session';
+const adminSessionLifetime = 8 * 60 * 60 * 1000;
+const adminCookieOptions = {
+    httpOnly: true,
+    sameSite: 'strict',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/api/admin'
+};
+
+function adminToken(req) {
+    const matches = (req.headers.cookie || '').split(';')
+        .map(part => part.trim())
+        .filter(part => part.startsWith(adminCookieName + '='));
+    if (matches.length !== 1) return null;
+    const token = matches[0].slice(adminCookieName.length + 1);
+    return /^[a-f0-9]{64}$/.test(token) ? token : null;
+}
+
+function sessionKey(token) {
+    return crypto.createHash('sha256').update(token).digest('hex');
+}
+
+function removeExpiredAdminSessions() {
+    const now = Date.now();
+    for (const [key, session] of adminSessions) {
+        if (session.expiresAt <= now) adminSessions.delete(key);
+    }
+}
+
+// Reject browser cross-origin writes, including login CSRF; non-browser clients may omit Origin.
+app.use('/api/admin', (req, res, next) => {
+    if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+    const site = req.get('Sec-Fetch-Site');
+    const origin = req.get('Origin');
+    if (site && site !== 'same-origin' && site !== 'none') {
+        return res.status(403).json({ success: false, message: 'Invalid request origin.' });
+    }
+    if (origin) {
+        try {
+            const parsed = new URL(origin);
+            const protocol = process.env.NODE_ENV === 'production' ? 'https:' : req.protocol + ':';
+            if (parsed.origin !== origin || parsed.host !== req.get('Host') || parsed.protocol !== protocol) {
+                return res.status(403).json({ success: false, message: 'Invalid request origin.' });
+            }
+        } catch {
+            return res.status(403).json({ success: false, message: 'Invalid request origin.' });
+        }
+    }
+    next();
+});
+
+app.post('/api/admin/login', async (req, res) => {
+    if (!req.is('application/json') || typeof req.body?.username !== 'string' || typeof req.body?.password !== 'string') {
+        return res.status(400).json({ success: false, message: 'Vui lòng nhập tên đăng nhập và mật khẩu.' });
+    }
+    try {
+        const user = await nghiepVu.xacThucAdmin(req.body.username, req.body.password);
+        if (!user) return res.status(401).json({ success: false, message: 'Tên đăng nhập hoặc mật khẩu không chính xác.' });
+        removeExpiredAdminSessions();
+        const oldToken = adminToken(req);
+        if (oldToken) adminSessions.delete(sessionKey(oldToken));
+        if (adminSessions.size >= 10000) {
+            return res.status(503).json({ success: false, message: 'Too many active sessions.' });
+        }
+        const token = crypto.randomBytes(32).toString('hex');
+        adminSessions.set(sessionKey(token), { user, expiresAt: Date.now() + adminSessionLifetime });
+        res.cookie(adminCookieName, token, { ...adminCookieOptions, maxAge: adminSessionLifetime });
+        res.json({ success: true, message: 'Đăng nhập thành công!', user });
+    } catch (e) {
+        console.error('Lỗi xác thực quản trị:', e);
+        res.status(500).json({ success: false, message: 'Không thể đăng nhập. Vui lòng thử lại sau.' });
+    }
+});
+
+app.use('/api/admin', (req, res, next) => {
+    const token = adminToken(req);
+    const key = token && sessionKey(token);
+    const session = key && adminSessions.get(key);
+    if (!session || session.expiresAt <= Date.now()) {
+        if (session) adminSessions.delete(key);
+        return res.status(401).json({ success: false, message: 'Administrator session required.' });
+    }
+    req.adminSession = session;
+    req.adminSessionKey = key;
+    next();
+});
+
+app.get('/api/admin/session', (req, res) => {
+    res.json({ success: true, user: req.adminSession.user });
+});
+app.post('/api/admin/logout', (req, res) => {
+    adminSessions.delete(req.adminSessionKey);
+    res.clearCookie(adminCookieName, adminCookieOptions);
+    res.json({ success: true, message: 'Đăng xuất thành công!' });
 });
 
 app.use(express.static(path.join(__dirname, 'public'), { etag: false, maxAge: 0 }));

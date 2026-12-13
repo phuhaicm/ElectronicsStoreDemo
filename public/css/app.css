@@ -187,8 +187,6 @@
             border-radius: 10px;
             padding: 10px 11px;
         }
-            border-color: var(--app-primary);
-        }
 
         /* Kho Voucher Ngang (Có điều kiện & Không điều kiện) */
         .voucher-strip {
@@ -507,4 +505,216 @@
             padding: 20px 18px;
             max-height: 85%;
             overflow-y: auto;
+        }
+
+        :root {
+            --app-bg: #f5f7fa;
+            --app-border: #e5eaf0;
+            --app-text: #17231d;
+            --app-muted: #64748b;
+        }
+
+        body {
+            background: #edf1f5;
+            color: var(--app-text);
+            line-height: 1.45;
+        }
+
+        .app-viewport {
+            background: var(--app-bg);
+            border-color: #e1e7ed;
+            box-shadow: 0 18px 48px rgba(15, 23, 42, 0.12);
+            width: 100%;
+            min-width: 0;
+            overflow-x: hidden;
+        }
+
+        .app-header {
+            border-bottom-color: #e5eaf0;
+            box-shadow: 0 4px 14px rgba(15, 23, 42, 0.045);
+        }
+
+        .app-brand .text-primary {
+            color: var(--app-primary) !important;
+        }
+
+        .app-search-input {
+            border-radius: 11px;
+            background: #f8fafc;
+            border-color: #dbe4ec;
+        }
+
+        .app-search-input:focus {
+            border-color: var(--app-primary);
+            box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.13);
+        }
+
+        .app-adv-panel {
+            background: #f8fafc;
+            border-color: #e2e8f0;
+        }
+
+        .voucher-ticket {
+            border-color: #e2e8f0;
+            border-radius: 12px;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.035);
+        }
+
+        .category-icon {
+            border-color: #e5eaf0;
+            border-radius: 14px;
+            box-shadow: 0 2px 7px rgba(15, 23, 42, 0.035);
+        }
+
+        .product-grid {
+            gap: 12px;
+        }
+
+        .product-card {
+            border-color: #e5eaf0;
+            border-radius: 14px;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.035);
+        }
+
+        .product-card:hover {
+            border-color: #86c99b;
+            box-shadow: 0 9px 22px rgba(15, 23, 42, 0.09);
+        }
+
+        .product-img-wrapper {
+            height: 148px;
+            background: linear-gradient(180deg, #fff, #f8fafc);
+        }
+
+        .product-info {
+            padding: 10px 11px 12px;
+        }
+
+        .product-title {
+            color: #1e293b;
+            font-size: 0.84rem;
+        }
+
+        .product-price-row {
+            flex-wrap: wrap;
+        }
+
+        .price-current,
+        .price-old {
+            white-space: nowrap;
+        }
+
+        .product-actions .btn {
+            min-height: 36px;
+            border-radius: 8px;
+            font-weight: 700;
+        }
+
+        .btn-primary {
+            --bs-btn-bg: var(--app-primary);
+            --bs-btn-border-color: var(--app-primary);
+            --bs-btn-hover-bg: var(--app-primary-hover);
+            --bs-btn-hover-border-color: var(--app-primary-hover);
+            --bs-btn-active-bg: var(--app-primary-hover);
+            --bs-btn-active-border-color: var(--app-primary-hover);
+        }
+
+        .bottom-nav {
+            height: calc(64px + env(safe-area-inset-bottom, 0px));
+            padding-bottom: env(safe-area-inset-bottom, 0px);
+            border-top-color: #e5eaf0;
+            box-shadow: 0 -5px 18px rgba(15, 23, 42, 0.06);
+        }
+
+        .nav-item-btn {
+            min-height: 54px;
+        }
+
+        .nav-item-btn.active i {
+            transform: translateY(-1px);
+        }
+
+        .detail-header,
+        .detail-footer-bar {
+            border-color: #e5eaf0;
+        }
+
+        .bottom-modal-card {
+            padding-bottom: max(20px, env(safe-area-inset-bottom, 0px));
+        }
+
+        :focus-visible {
+            outline: 3px solid rgba(22, 163, 74, 0.35);
+            outline-offset: 2px;
+        }
+
+        @media (min-width: 577px) {
+            .app-viewport {
+                margin-top: 18px;
+                margin-bottom: 18px;
+                min-height: calc(100vh - 36px);
+                border-radius: 18px;
+                overflow: hidden;
+            }
+        }
+
+        @media (max-width: 380px) {
+            .product-grid {
+                gap: 8px;
+                padding-right: 10px;
+                padding-left: 10px;
+            }
+
+            .product-price-row {
+                column-gap: 5px;
+                row-gap: 1px;
+            }
+
+            .product-img-wrapper {
+                height: 132px;
+            }
+
+            .product-info {
+                padding: 8px;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *,
+            *::before,
+            *::after {
+                scroll-behavior: auto !important;
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.01ms !important;
+            }
+        }
+
+        :root {
+            --app-primary: #a7192b;
+            --app-primary-hover: #791525;
+            --app-bg: #f3f3f4;
+            --app-border: #e8dfe1;
+            --app-text: #262126;
+        }
+        .app-adv-toggle-btn {
+            background: #fff1f2;
+            border-color: #e2a5ad;
+            color: #941b2b;
+        }
+        .app-adv-toggle-btn.open {
+            background: #a7192b;
+            border-color: #a7192b;
+            color: #fff;
+        }
+        .app-search-input:focus { box-shadow: 0 0 0 3px rgba(167, 25, 43, 0.16); }
+        .product-card:hover { border-color: #d18c96; }
+        .product-img-wrapper { background: #f8f6f6; }
+        .btn-outline-success {
+            --bs-btn-color: #941b2b;
+            --bs-btn-border-color: #cf929b;
+            --bs-btn-hover-bg: #a7192b;
+            --bs-btn-hover-border-color: #a7192b;
+            --bs-btn-active-bg: #791525;
+            --bs-btn-active-border-color: #791525;
         }

@@ -610,7 +610,6 @@ function hienThiLuoiSanPhamApp(products) {
     grid.innerHTML = products.map(p => {
         const hasPrice = p.price > 0;
         const priceText = hasPrice ? vnd(p.price) : 'Chờ định giá';
-        const oldPriceText = hasPrice ? vnd(Math.round(p.price * 1.15)) : '';
         const inStock = p.stock_quantity > 0;
         const stockText = inStock ? `Còn ${p.stock_quantity} máy` : 'Tạm hết hàng';
         const isFav = wishlistIds.includes(p.product_id);
@@ -627,10 +626,9 @@ function hienThiLuoiSanPhamApp(products) {
             <div class="product-title" title="${p.product_name}">${p.product_name}</div>
             <div class="product-price-row">
                 <span class="price-current">${priceText}</span>
-                ${hasPrice ? `<span class="price-old">${oldPriceText}</span>` : ''}
             </div>
             <div class="product-meta">
-                <span class="text-warning"><i class="fa-solid fa-star"></i> ${p.avg_rating || '5.0'}</span> • Đã bán ${p.sold_count || 0} • ${stockText}
+                ${p.review_count > 0 && p.avg_rating ? `<span class="text-warning"><i class="fa-solid fa-star"></i> ${p.avg_rating}</span>` : '<span class="text-secondary">Chưa có đánh giá</span>'} • Đã bán ${p.sold_count || 0} • ${stockText}
             </div>
             <div class="product-actions">
                 <button class="btn btn-light btn-sm flex-grow-1 border py-1" style="font-size:0.74rem;" onclick="event.stopPropagation(); moManHinhChiTietSPApp(${p.product_id})">
@@ -663,8 +661,8 @@ function moManHinhChiTietSPApp(productId) {
 
     const hasPrice = product.price > 0;
     document.getElementById('dtPrice').innerText = hasPrice ? vnd(product.price) : 'Chờ định giá';
-    document.getElementById('dtOldPrice').innerText = hasPrice ? vnd(Math.round(product.price * 1.15)) : '';
-    document.getElementById('dtBadgeDisc').innerText = hasPrice ? '-15%' : 'Chờ giá';
+    document.getElementById('dtOldPrice').innerText = '';
+    document.getElementById('dtBadgeDisc').innerText = hasPrice ? '' : 'Chờ giá';
 
     const inStock = product.stock_quantity > 0;
     document.getElementById('dtStockText').innerText = inStock ? `Tồn kho: Còn ${product.stock_quantity} máy` : 'Tình trạng: Tạm hết hàng';

@@ -1,4 +1,6 @@
 const db = require('./db');
+const sqlite3 = require('sqlite3');
+let hangDoiDatHang = Promise.resolve();
 
 /**
  * ======================================================================================
@@ -40,6 +42,40 @@ const db = require('./db');
  */
 
 class KhoDuLieuSQL {
+    constructor(connection = db) {
+        this.db = connection;
+    }
+
+    async trongGiaoDichDatHang(thucHien) {
+        const truocDo = hangDoiDatHang;
+        let tiepTuc;
+        hangDoiDatHang = new Promise(resolve => { tiepTuc = resolve; });
+        await truocDo;
+        try {
+            const connection = new sqlite3.Database(this.db.filename, sqlite3.OPEN_READWRITE);
+            connection.configure('busyTimeout', 5000);
+            const giaoDich = new KhoDuLieuSQL(connection);
+            let daBatDau = false;
+            try {
+                await giaoDich.chayLenhSQL('BEGIN IMMEDIATE');
+                daBatDau = true;
+                const ketQua = await thucHien(giaoDich);
+                await giaoDich.chayLenhSQL('COMMIT');
+                daBatDau = false;
+                return ketQua;
+            } catch (err) {
+                if (daBatDau) {
+                    try { await giaoDich.chayLenhSQL('ROLLBACK'); } catch (rollbackError) { console.error('Lỗi hoàn tác giao dịch đặt hàng:', rollbackError); }
+                }
+                throw err;
+            } finally {
+                await new Promise((resolve, reject) => connection.close(err => err ? reject(err) : resolve()));
+            }
+        } finally {
+            tiepTuc();
+        }
+    }
+
     // --- HÀM LẤY THỜI GIAN HIỆN TẠI CHUẨN YYYY-MM-DD HH:mm:ss ---
     layThoiGianHienTai() {
         const d = new Date();
@@ -50,7 +86,7 @@ class KhoDuLieuSQL {
     // --- 3 HÀM NỀN TẢNG CHẠY CÂU LỆNH SQL TRONG SQLITE ---
     chayLenhSQL(sql, thamSo = []) {
         return new Promise((resolve, reject) => {
-            db.run(sql, thamSo, function (err) {
+            this.db.run(sql, thamSo, function (err) {
                 if (err) reject(err);
                 else resolve({ lastID: this.lastID, changes: this.changes });
             });
@@ -59,7 +95,7 @@ class KhoDuLieuSQL {
 
     layDanhSachSQL(sql, thamSo = []) {
         return new Promise((resolve, reject) => {
-            db.all(sql, thamSo, (err, rows) => {
+            this.db.all(sql, thamSo, (err, rows) => {
                 if (err) reject(err);
                 else resolve(rows);
             });
@@ -68,7 +104,7 @@ class KhoDuLieuSQL {
 
     layMotDongSQL(sql, thamSo = []) {
         return new Promise((resolve, reject) => {
-            db.get(sql, thamSo, (err, row) => {
+            this.db.get(sql, thamSo, (err, row) => {
                 if (err) reject(err);
                 else resolve(row);
             });
@@ -195,8 +231,8 @@ class KhoDuLieuSQL {
     /** [BÁN HÀNG -> TRỪ TỒN KHO (-SL)] */
     truTonKhoKhiBanHang(maSP, soLuongBan) {
         return this.chayLenhSQL(
-            "UPDATE products SET stock_quantity = stock_quantity - ? WHERE product_id = ?",
-            [soLuongBan, maSP]
+            "UPDATE products SET stock_quantity = stock_quantity - ? WHERE product_id = ? AND stock_quantity >= ?",
+            [soLuongBan, maSP, soLuongBan]
         );
     }
 
@@ -490,7 +526,7 @@ class KhoDuLieuSQL {
     }
 
     layChuongTrinhKMDangDienRa() {
-        return this.layDanhSachSQL("SELECT * FROM promotion_campaigns WHERE status = 'Đang diễn ra' ORDER BY campaign_id ASC");
+        return this.layDanhSachSQL("SELECT * FROM promotion_campaigns WHERE status = 'Đang diễn ra' AND date(start_date) <= date('now', 'localtime') AND date(end_date) >= date('now', 'localtime') ORDER BY campaign_id ASC");
     }
 
     layChuongTrinhKMTheoMa(maCTKM) {
@@ -555,6 +591,8 @@ class KhoDuLieuSQL {
             FROM promotions p
             INNER JOIN promotion_campaigns c ON p.campaign_id = c.campaign_id
             WHERE c.status = 'Đang diễn ra'
+              AND date(c.start_date) <= date('now', 'localtime')
+              AND date(c.end_date) >= date('now', 'localtime')
             ORDER BY p.campaign_id ASC,
                      CASE p.promo_type WHEN 'ORDER_TOTAL' THEN 1 WHEN 'PRODUCT' THEN 2 ELSE 3 END ASC,
                      p.min_order_value ASC, p.discount_percent DESC`;
@@ -565,7 +603,9 @@ class KhoDuLieuSQL {
         const sql = `
             SELECT p.promo_code, COALESCE(p.campaign_id, 1) AS campaign_id,
                    COALESCE(c.campaign_name, '') AS campaign_name,
-                   COALESCE(c.status, 'Đang diễn ra') AS campaign_status,
+                   c.status AS campaign_status,
+                   CASE WHEN date(c.start_date) <= date('now', 'localtime')
+                          AND date(c.end_date) >= date('now', 'localtime') THEN 1 ELSE 0 END AS campaign_in_date,
                    p.discount_percent, p.description,
                    COALESCE(p.min_order_value, 0) AS min_order_value,
                    COALESCE(p.min_qty, 1) AS min_qty,

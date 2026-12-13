@@ -170,8 +170,9 @@ function hienThiThanhTaiKhoanWeb() {
     if (currentUser) {
         sec.innerHTML = `
     <div class="dropdown">
-        <button class="btn btn-success btn-sm rounded-pill px-3 py-2 fw-bold dropdown-toggle" data-bs-toggle="dropdown">
-            <i class="fa-solid fa-circle-user me-1"></i>${currentUser.full_name}
+        <button class="btn btn-success btn-sm rounded-pill px-3 py-2 fw-bold dropdown-toggle"
+            aria-label="Tài khoản cá nhân" title="Tài khoản" data-bs-toggle="dropdown">
+            <i class="fa-solid fa-circle-user me-1" aria-hidden="true"></i><span class="header-action-label">${currentUser.full_name}</span>
         </button>
         <ul class="dropdown-menu dropdown-menu-end shadow-sm">
             <li><a class="dropdown-item small fw-semibold" href="javascript:void(0)" onclick="moHopThoaiTaiKhoanWeb('profile')"><i class="fa-regular fa-id-card me-2 text-success"></i>Thông tin tài khoản &amp; MST VAT</a></li>
@@ -185,8 +186,9 @@ function hienThiThanhTaiKhoanWeb() {
     </div>`;
     } else {
         sec.innerHTML = `
-    <button class="btn btn-outline-success btn-sm rounded-pill px-3 py-2 fw-bold" onclick="moHopThoaiDangNhapWeb('login')">
-        <i class="fa-regular fa-user me-1"></i>Đăng nhập
+    <button class="btn btn-outline-success btn-sm rounded-pill px-3 py-2 fw-bold" aria-label="Đăng nhập"
+        title="Đăng nhập" onclick="moHopThoaiDangNhapWeb('login')">
+        <i class="fa-regular fa-user me-1" aria-hidden="true"></i><span class="header-action-label">Đăng nhập</span>
     </button>`;
     }
 }
@@ -647,7 +649,7 @@ async function timKiemSanPhamWeb() {
     if (sortVal === 'bestseller') list.sort((a, b) => (b.sold_count || 0) - (a.sold_count || 0));
     else if (sortVal === 'priceAsc') list.sort((a, b) => (a.price || 0) - (b.price || 0));
     else if (sortVal === 'priceDesc') list.sort((a, b) => (b.price || 0) - (a.price || 0));
-    else if (sortVal === 'rating') list.sort((a, b) => (b.avg_rating || 5) - (a.avg_rating || 5));
+    else if (sortVal === 'rating') list.sort((a, b) => (Number(b.avg_rating) || 0) - (Number(a.avg_rating) || 0) || (Number(b.review_count) || 0) - (Number(a.review_count) || 0));
     else list.sort((a, b) => b.product_id - a.product_id);
 
     document.getElementById('storeProductCount').innerText = `${list.length} sản phẩm`;
@@ -662,7 +664,6 @@ async function timKiemSanPhamWeb() {
         return `
     <div class="p-card" onclick="moChiTietSanPhamWeb(${p.product_id})">
         <div class="p-thumb">
-            ${p.price > 0 ? '<span class="p-disc-tag">-15%</span>' : ''}
             <button type="button" class="p-wish-btn ${liked ? 'liked' : ''}" title="${liked ? 'Bỏ yêu thích' : 'Thêm vào yêu thích'}"
                 onclick="batTatYeuThichWeb(event, ${p.product_id})">
                 <i class="fa-${liked ? 'solid' : 'regular'} fa-heart"></i>
@@ -674,10 +675,9 @@ async function timKiemSanPhamWeb() {
             <div class="p-title" title="${p.product_name}">${p.product_name}</div>
             <div>
                 <span class="p-price">${p.price > 0 ? vnd(p.price) : 'Chờ định giá'}</span>
-                ${p.price > 0 ? `<span class="p-old-price ms-1">${vnd(Math.round(p.price * 1.15))}</span>` : ''}
             </div>
             <div class="p-meta">
-                <span class="text-warning fw-bold">★ ${p.avg_rating || 5.0}</span> • Đã bán ${p.sold_count || 0} • ${p.stock_quantity > 0 ? `Còn ${p.stock_quantity}` : 'Sắp mở bán'}
+                ${p.review_count > 0 && p.avg_rating ? `<span class="text-warning fw-bold">★ ${p.avg_rating}</span>` : '<span class="text-secondary">Chưa có đánh giá</span>'} • Đã bán ${p.sold_count || 0} • ${p.stock_quantity > 0 ? `Còn ${p.stock_quantity}` : 'Sắp mở bán'}
             </div>
             <div class="p-actions">
                 <button class="btn-add-cart" ${!sellable ? 'disabled' : ''} onclick="event.stopPropagation(); themVaoGioHangWeb(${p.product_id}, 1, false)">
@@ -702,13 +702,17 @@ function moChiTietSanPhamWeb(productId) {
     document.getElementById('dtSku').innerText = `Mã: #DMV-${String(p.product_id).padStart(3, '0')} • ${p.supplier_name}`;
     document.getElementById('dtImg').src = safeImgUrl(p.image_url);
     document.getElementById('dtName').innerText = p.product_name;
-    document.getElementById('dtRating').innerText = `★ ${p.avg_rating || 5.0} (${p.review_count || 0} đánh giá)`;
+    const dtRating = document.getElementById('dtRating');
+    const hasRating = p.review_count > 0 && p.avg_rating;
+    dtRating.classList.toggle('text-warning', !!hasRating);
+    dtRating.classList.toggle('text-secondary', !hasRating);
+    dtRating.innerText = hasRating ? `★ ${p.avg_rating} (${p.review_count} đánh giá)` : 'Chưa có đánh giá';
     document.getElementById('dtSold').innerText = `Đã bán ${p.sold_count || 0}`;
     document.getElementById('dtWarranty').innerText = `✓ Bảo hành ${p.warranty_months || 12} tháng`;
     const sellable = p.price > 0 && p.stock_quantity > 0;
     document.getElementById('dtStock').innerText = p.stock_quantity > 0 ? `Còn ${p.stock_quantity} sản phẩm` : 'Tạm hết hàng';
     document.getElementById('dtPrice').innerText = p.price > 0 ? vnd(p.price) : 'Chờ nhập kho định giá';
-    document.getElementById('dtOldPrice').innerText = p.price > 0 ? vnd(Math.round(p.price * 1.15)) : '';
+    document.getElementById('dtOldPrice').innerText = '';
     document.getElementById('dtDesc').innerText = p.description || '';
     const dtQty = document.getElementById('dtQtyInput');
     if (dtQty) {

@@ -73,6 +73,11 @@ class NghiepVuCuaHang {
         return nguoiDung;
     }
 
+    async xacThucAdmin(tenDangNhap, matKhau) {
+        const user = await khoSQL.kiemTraDangNhap(tenDangNhap.trim(), matKhau.trim());
+        return user && user.role === 'Admin' ? user : null;
+    }
+
     async taoTaiKhoanNguoiDung(duLieu) {
         const { username, password, full_name, phone, role, email } = duLieu;
         if (!username || !password || !full_name || !phone) {
@@ -169,7 +174,7 @@ class NghiepVuCuaHang {
 
         return {
             currentYear, totalRevenue, totalDiscount, totalImportCost, totalInventoryValue,
-            estimatedGrossProfit: Math.round(totalRevenue * 0.18), totalStock, pendingOrdersCount,
+            totalStock, pendingOrdersCount,
             threeYearStats, productImportSalesStats,
             products, users, employees, suppliers, campaigns, promotions, promotionDetails,
             orders, orderDetails, invoices, roles, imports, importDetails, addresses, notifications, reviews
@@ -209,7 +214,7 @@ class NghiepVuCuaHang {
             if (!p.description) p.description = `${p.product_name} chính hãng từ ${p.supplier_name}. Bảo hành ${p.warranty_months || 12} tháng, đổi mới 30 ngày.`;
             const dg = reviews.filter(r => r.product_id === p.product_id);
             p.review_count = dg.length;
-            p.avg_rating = dg.length > 0 ? Number((dg.reduce((s, r) => s + Number(r.rating), 0) / dg.length).toFixed(1)) : 5.0;
+            p.avg_rating = dg.length > 0 ? Number((dg.reduce((s, r) => s + Number(r.rating), 0) / dg.length).toFixed(1)) : null;
             p.is_wishlisted = wishlistProductIds.includes(p.product_id);
             p.sold_count = daBanTheoSP[p.product_id] || 0;
         }
@@ -265,8 +270,10 @@ class NghiepVuCuaHang {
 
     /** [NGHIỆP VỤ 3 KIỂU KHUYẾN MÃI]: 1. Theo Tổng tiền đơn | 2. Theo Sản phẩm/Danh mục | 3. Combo số lượng / Toàn sàn */
     tinhTienGiamKhuyenMai(voucher, dsMonChon, tongTienGoc) {
-        const pct = Number(voucher.discount_percent) || 0;
+        const pct = Number(voucher.discount_percent);
+        if (!Number.isFinite(pct) || pct <= 0 || pct > 90) throw new Error(`Mã "${voucher.promo_code}" có mức giảm không hợp lệ.`);
         const kieu = (voucher.promo_type || (Number(voucher.min_order_value) > 0 ? 'ORDER_TOTAL' : 'NO_CONDITION')).toUpperCase();
+        if (!['COMBO_QTY', 'PRODUCT', 'ORDER_TOTAL', 'NO_CONDITION'].includes(kieu)) throw new Error(`Mã "${voucher.promo_code}" có loại khuyến mãi không hợp lệ.`);
         const donToiThieu = Number(voucher.min_order_value) || 0;
         const slToiThieu = Math.max(1, Number(voucher.min_qty) || 1);
 
@@ -279,6 +286,7 @@ class NghiepVuCuaHang {
             const maSPMucTieu = Number(voucher.target_product_id) || 0;
             const dmMucTieu = String(voucher.target_category || '').trim().toLowerCase();
             const tapMaSubForm = Array.isArray(voucher.details) && voucher.details.length > 0 ? new Set(voucher.details.map(d => Number(d.product_id))) : null;
+            if (!maSPMucTieu && !dmMucTieu && !tapMaSubForm) throw new Error(`Mã "${voucher.promo_code}" chưa có sản phẩm hoặc danh mục áp dụng.`);
             const monKhop = dsMonChon.filter(item => {
                 if (maSPMucTieu > 0) return Number(item.product_id) === maSPMucTieu;
                 if (dmMucTieu) return String(item.category || '').trim().toLowerCase() === dmMucTieu;
@@ -302,6 +310,10 @@ class NghiepVuCuaHang {
 
     /** [NGHIỆP VỤ ĐẶT HÀNG & TẠO HÓA ĐƠN]: Kiểm tra tồn kho -> Tính Voucher -> Trừ tồn kho (-SL) -> Lưu Master-Detail */
     async datHangVaTaoHoaDon(maKH, tenKhach, diaChi, maVoucher, phuongThucTT, dsMaGioChon = null, dsMonKhachLe = null, sdtKhach = '') {
+        return khoSQL.trongGiaoDichDatHang(khoGiaoDich => this.datHangTrongGiaoDich(khoGiaoDich, maKH, tenKhach, diaChi, maVoucher, phuongThucTT, dsMaGioChon, dsMonKhachLe, sdtKhach));
+    }
+
+    async datHangTrongGiaoDich(khoSQL, maKH, tenKhach, diaChi, maVoucher, phuongThucTT, dsMaGioChon, dsMonKhachLe, sdtKhach) {
         const uid = Number(maKH || 0);
         let dsMon = [];
         let laTachDon = false;
@@ -312,7 +324,7 @@ class NghiepVuCuaHang {
                 const sp = await khoSQL.laySanPhamTheoMa(Number(g.product_id));
                 if (!sp) throw new Error(`Sản phẩm #${g.product_id} không tồn tại.`);
                 if (sp.price <= 0) throw new Error(`Sản phẩm "${sp.product_name}" chưa định giá.`);
-                dsMon.push({ cart_id: 0, product_id: sp.product_id, product_name: sp.product_name, category: sp.category, price: Number(sp.price), stock_quantity: Number(sp.stock_quantity), quantity: Math.max(1, Number(g.quantity) || 1) });
+                dsMon.push({ cart_id: 0, product_id: sp.product_id, product_name: sp.product_name, category: sp.category, price: Number(sp.price), stock_quantity: Number(sp.stock_quantity), quantity: g.quantity === undefined ? 1 : Number(g.quantity) });
             }
         } else {
             if (!uid) throw new Error("Giỏ hàng đang trống! Hãy thêm sản phẩm trước khi thanh toán.");
@@ -338,6 +350,8 @@ class NghiepVuCuaHang {
         let tongTienGoc = 0;
         const dsTomTat = [];
         for (const item of dsMon) {
+            if (!Number.isSafeInteger(Number(item.quantity)) || Number(item.quantity) <= 0) throw new Error(`Số lượng "${item.product_name}" không hợp lệ.`);
+            if (!Number.isFinite(Number(item.price)) || Number(item.price) <= 0) throw new Error(`Sản phẩm "${item.product_name}" chưa định giá.`);
             if (item.quantity > item.stock_quantity) throw new Error(`"${item.product_name}" không đủ tồn kho (Còn: ${item.stock_quantity}).`);
             tongTienGoc += item.price * item.quantity;
             dsTomTat.push(`${item.product_name} (x${item.quantity})`);
@@ -350,10 +364,11 @@ class NghiepVuCuaHang {
             const codeSach = String(maVoucher).trim().toUpperCase();
             const voucher = await khoSQL.layMaKhuyenMaiTheoCode(codeSach);
             if (!voucher) throw new Error(`Mã khuyến mãi "${codeSach}" không hợp lệ hoặc đã bị Admin xóa.`);
-            if (voucher.campaign_status && voucher.campaign_status !== 'Đang diễn ra') {
+            if (voucher.campaign_status !== 'Đang diễn ra') {
                 throw new Error(`Mã "${codeSach}" thuộc chương trình "${voucher.campaign_name}" hiện [${voucher.campaign_status}], không thể dùng!`);
             }
-            voucher.details = await khoSQL.layChiTietKhuyenMaiTheoCode(codeSach);
+            if (!voucher.campaign_in_date) throw new Error(`Mã "${codeSach}" chưa đến hoặc đã hết thời gian áp dụng.`);
+            voucher.details = await khoSQL.layChiTietKhuyenMaiTheoCode(voucher.promo_code);
             tienGiam = this.tinhTienGiamKhuyenMai(voucher, dsMon, tongTienGoc);
             maDaDung = voucher.promo_code;
         }
@@ -363,7 +378,10 @@ class NghiepVuCuaHang {
         const tomTatStr = dsTomTat.join(", ");
 
         // 3. Trừ tồn kho từng sản phẩm (-SL)
-        for (const item of dsMon) await khoSQL.truTonKhoKhiBanHang(item.product_id, item.quantity);
+        for (const item of dsMon) {
+            const kq = await khoSQL.truTonKhoKhiBanHang(item.product_id, item.quantity);
+            if (kq.changes !== 1) throw new Error(`"${item.product_name}" không đủ tồn kho.`);
+        }
 
         // 4. Lưu Master Hóa đơn + SubForm Chi tiết Hóa đơn + Hóa đơn VAT
         const kqHD = await khoSQL.taoHoaDonMoi(maHoaDon, uid, tenHienThi, diaChiSach, tomTatStr, tongTienGoc, tienGiam, thucThu, phuongThucTT || 'Thanh toán khi nhận hàng (COD)', 'Chờ xác nhận', maDaDung, 3);
@@ -455,7 +473,10 @@ class NghiepVuCuaHang {
     async khachCapNhatHoSo(maKH, hoTen, sdt, email = '', maSoThue = null) {
         if (!hoTen || !sdt) throw new Error("Vui lòng nhập đầy đủ họ tên và SĐT.");
         await khoSQL.capNhatHoSoTaiKhoan(Number(maKH), hoTen.trim(), sdt.trim(), (email || '').trim(), maSoThue);
-        return await khoSQL.layTaiKhoanTheoMa(Number(maKH));
+        const account = await khoSQL.layTaiKhoanTheoMa(Number(maKH));
+        if (!account) throw new Error("Tài khoản không tồn tại.");
+        const { password, ...user } = account;
+        return user;
     }
 
     async khachDoiMatKhau(maKH, matKhauCu, matKhauMoi) {
