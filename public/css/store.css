@@ -1123,6 +1123,16 @@
         .main-header .btn-outline-secondary,
         .main-header .btn-outline-danger,
         .main-header .btn-outline-success { background: #fff; }
+        .main-header .btn-success {
+            --bs-btn-color: #861727;
+            --bs-btn-bg: #fff;
+            --bs-btn-border-color: #fff;
+            --bs-btn-hover-color: #fff;
+            --bs-btn-hover-bg: #791525;
+            --bs-btn-hover-border-color: #fff;
+            --bs-btn-active-bg: #791525;
+            --bs-btn-active-border-color: #fff;
+        }
         .main-header .btn-outline-secondary:hover,
         .main-header .btn-outline-danger:hover,
         .main-header .btn-outline-success:hover { background: #791525; border-color: #fff; color: #fff; }
@@ -1154,4 +1164,61 @@
             --bs-btn-hover-border-color: #a7192b;
             --bs-btn-active-bg: #791525;
             --bs-btn-active-border-color: #791525;
+        }
+
+        .store-modal-header {
+            background: linear-gradient(120deg, #791525, #a7192b 65%, #b93645);
+        }
+        :is(#modalCart, #modalMyOrders, #modalWebNotifs, #modalVoucherPicker, #modalWebAccount) .btn-success {
+            --bs-btn-bg: #a7192b;
+            --bs-btn-border-color: #a7192b;
+            --bs-btn-hover-bg: #861727;
+            --bs-btn-hover-border-color: #861727;
+            --bs-btn-active-bg: #791525;
+            --bs-btn-active-border-color: #791525;
+            --bs-btn-disabled-bg: #a7192b;
+            --bs-btn-disabled-border-color: #a7192b;
+        }
+        :is(#modalCart, #modalWebNotifs) .store-modal-header .btn-light {
+            color: #861727 !important;
+        }
+        :is(#modalCart, #modalMyOrders, #modalVoucherPicker, #modalWebAccount) :is(.form-control, .form-select):focus {
+            border-color: #c66370;
+            box-shadow: 0 0 0 0.2rem rgba(167, 25, 43, 0.16);
+        }
+        #modalCart .form-check-input:checked {
+            background-color: #a7192b;
+            border-color: #a7192b;
+        }
+        #cartSelectToolbar {
+            background: #fff6f6 !important;
+            border-color: #e8bec3 !important;
+        }
+        #cartSelectToolbar label { color: #861727 !important; }
+        .cart-row-card.selected {
+            border-color: #d997a0;
+            background: #fff6f6;
+        }
+        .shopee-voucher-bar { border-color: #c66b78; }
+        .shopee-voucher-bar:hover { background: #fff6f6; }
+        .shopee-voucher-bar > .badge { background: #a7192b !important; }
+        .vp-card.eligible:hover { border-color: #cf929b; background: #fff8f8; }
+        .vp-card.selected { border-color: #a7192b; background: #fff1f2; box-shadow: 0 0 0 2px rgba(167, 25, 43, 0.14); }
+        .vp-left-ticket { background: linear-gradient(135deg, #a7192b, #791525); }
+        #btnSubmitCheckout { background: #a7192b !important; border-color: #a7192b !important; }
+        #btnSubmitCheckout:hover { background: #861727 !important; border-color: #861727 !important; }
+        #modalMyOrders .modal-body { background: #f8f6f6 !important; }
+        #myOrdersListContainer > .border-success,
+        #webNotifsListContainer > .border-success {
+            background: #fff1f2 !important;
+            border-color: #dca4ac !important;
+        }
+        #webOrderDetailPanel { border-color: #ead9dc !important; }
+        .order-detail-heading { background: #861727; }
+        .order-detail-heading + .border-bottom { background: #fff6f6 !important; }
+        #webOrderDetailPanel .border { border-color: #ead9dc !important; }
+        #stickyReturnInvoiceBar {
+            background: linear-gradient(120deg, #791525, #a7192b);
+            border-color: #d997a0;
+            box-shadow: 0 12px 30px rgba(121, 21, 37, 0.25);
         }
