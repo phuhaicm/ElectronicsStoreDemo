@@ -33,6 +33,7 @@ db.serialize(() => {
     )`);
     db.run(`ALTER TABLE users ADD COLUMN email TEXT DEFAULT ''`, () => {});
     db.run(`ALTER TABLE users ADD COLUMN address TEXT DEFAULT ''`, () => {});
+    db.run(`ALTER TABLE users ADD COLUMN tax_code TEXT DEFAULT ''`, () => {});
     db.run(`ALTER TABLE users ADD COLUMN created_at TEXT DEFAULT '2026-01-10 08:00:00'`, () => {});
 
     // [SCHEMA-03] Quản lý nhân viên (employees)
@@ -830,6 +831,9 @@ db.serialize(() => {
             }
         }
     });
+    // 13. Đồng bộ MST VAT cá nhân riêng cho từng tài khoản và hóa đơn (phân biệt MST cửa hàng 0316889922 vs MST riêng từng khách)
+    db.run(`UPDATE users SET tax_code = CASE WHEN role = 'Admin' THEN '0316889922' ELSE printf('8012345%03d', user_id) END WHERE COALESCE(tax_code, '') = '' OR (role = 'Customer' AND tax_code = '0316889922')`);
+    db.run(`UPDATE invoices SET tax_code = COALESCE((SELECT NULLIF(u.tax_code, '') FROM users u WHERE u.user_id = invoices.user_id), 'Khách lẻ (Cá nhân)') WHERE tax_code = '0316889922' OR COALESCE(tax_code, '') = ''`);
 });
 
 module.exports = db;

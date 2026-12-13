@@ -143,11 +143,20 @@ function dangXuatKhachApp() {
     sessionStorage.removeItem('customerSession');
     currentAppUser = null;
     cachedAppCart = [];
+    mobGuestCart = [];
+    mobGuestOrderCodes = [];
+    luuTrangThaiKhachApp();
     selectedAppCartIds.clear();
     uncheckedAppCartIds.clear();
     selectedVoucherCode = '';
     cachedAppAddresses = [];
     cachedAppOrders = [];
+    lastMobileRenderedOrders = [];
+
+    ['appCheckoutCustName', 'appCheckoutCustPhone', 'appCheckoutAddrNew', 'mobOrderLookupInput'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+    });
 
     document.getElementById('appBottomCartBadge').style.display = 'none';
     hienThiThanhTaiKhoanApp();
@@ -155,7 +164,7 @@ function dangXuatKhachApp() {
     hienThiManHinhGioHangApp();
     hienThiSoDiaChiApp();
     hienThiLichSuDonHangApp();
-    hienThongBaoNhoApp("Đã đăng xuất tài khoản", false);
+    hienThongBaoNhoApp("Đã đăng xuất — chuyển về chế độ khách lẻ mới", false);
     chuyenTabDieuHuongApp('shop');
 }
 
@@ -979,9 +988,9 @@ function hienThiManHinhGioHangApp() {
         </div>
     </div>
     <div class="d-flex align-items-center gap-1">
-        <div class="input-group input-group-sm" style="width: 78px;">
+        <div class="input-group input-group-sm" style="width: 96px;">
             <button class="btn btn-outline-secondary py-0 px-1" onclick="capNhatSoLuongGioApp(${c.cart_id}, ${c.quantity - 1})">-</button>
-            <input type="text" class="form-control text-center py-0 px-0 fw-bold" style="font-size:0.75rem;" value="${c.quantity}" readonly>
+            <input type="number" min="1" max="${c.stock_quantity}" class="form-control text-center py-0 px-0 fw-bold" style="font-size:0.75rem;" value="${c.quantity}" onchange="datSoLuongTrucTiepGioApp(${c.cart_id}, this.value, this)">
             <button class="btn btn-outline-secondary py-0 px-1" onclick="capNhatSoLuongGioApp(${c.cart_id}, ${c.quantity + 1})">+</button>
         </div>
         <button class="btn btn-outline-danger btn-sm py-0 px-2" onclick="xoaMonKhoiGioApp(${c.cart_id})"><i class="fa-solid fa-trash" style="font-size:0.75rem;"></i></button>
@@ -1143,6 +1152,31 @@ function khiDoiVoucherApp(code) {
 /** [CHỨC NĂNG] Bỏ áp dụng mã Voucher đang chọn */
 function boChonVoucherApp() {
     khiDoiVoucherApp('');
+}
+
+/** [CHỨC NĂNG] Kiểm tra số lượng gõ trực tiếp ở màn hình Chi tiết sản phẩm Mobile App */
+function kiemTraSoLuongChiTietApp(inputEl) {
+    let val = parseInt(inputEl?.value, 10);
+    const maxStock = currentDetailProduct ? Math.max(1, Number(currentDetailProduct.stock_quantity) || 1) : 99;
+    if (isNaN(val) || val < 1) { val = 1; hienThongBaoNhoApp('Số lượng tối thiểu là 1!', true); }
+    else if (val > maxStock) { val = maxStock; hienThongBaoNhoApp(`Kho chỉ còn ${maxStock} sản phẩm!`, true); }
+    if (inputEl) inputEl.value = val;
+}
+
+/** [CHỨC NĂNG] Nhập trực tiếp số lượng mua ngay trong Giỏ hàng Mobile App */
+async function datSoLuongTrucTiepGioApp(cartId, rawVal, inputEl) {
+    const item = (cachedAppCart || []).find(c => c.cart_id === cartId);
+    if (!item) return;
+    let val = parseInt(rawVal, 10);
+    if (isNaN(val) || val < 1) {
+        val = 1;
+        hienThongBaoNhoApp('Số lượng tối thiểu là 1 sản phẩm!', true);
+    } else if (val > item.stock_quantity) {
+        val = item.stock_quantity;
+        hienThongBaoNhoApp(`Kho chỉ còn ${item.stock_quantity} sản phẩm!`, true);
+    }
+    if (inputEl) inputEl.value = val;
+    if (val !== item.quantity) await capNhatSoLuongGioApp(cartId, val);
 }
 
 /** [CHỨC NĂNG] Cập nhật số lượng món hàng trong giỏ (SQL: UPDATE cart_items) */
@@ -1402,7 +1436,8 @@ async function xuatPdfHoaDonApp(orderId) {
     const html = `
 <div style="font-family:'Segoe UI',Arial,sans-serif; padding:20px; color:#0f291e; font-size:12px;">
     <h3 style="margin:0 0 6px; color:#15803d; text-align:center;">HÓA ĐƠN MUA HÀNG — ĐIỆN MÁY VIỆT</h3>
-    <div style="text-align:center; margin-bottom:12px;">Mã HĐ: <b>${o.invoice_code}</b> | Ngày: <b>${o.created_at}</b></div>
+    <div style="text-align:center; margin-bottom:4px;">MST Cửa hàng: <b>0316889922</b> | Mã HĐ: <b>${o.invoice_code}</b> | Ngày: <b>${o.created_at}</b></div>
+    <div style="text-align:center; margin-bottom:12px;">MST Khách hàng: <b>${o.tax_code && o.tax_code !== '0316889922' ? o.tax_code : 'Khách lẻ (Cá nhân)'}</b></div>
     <table style="width:100%; border-collapse:collapse; margin-bottom:10px;" border="1" bordercolor="#bbf7d0" cellpadding="5">
         <thead style="background:#ecfdf5;"><tr><th align="left">Sản phẩm</th><th>SL</th><th align="right">Đơn giá</th><th align="right">Thành tiền</th></tr></thead>
         <tbody>${rows}</tbody>

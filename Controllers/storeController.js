@@ -209,7 +209,7 @@ class DieuKhienCuaHang {
     }
 
     async capNhatHoSoKhach(req, res) {
-        try { res.json({ success: true, message: "Cập nhật hồ sơ thành công!", user: await nghiepVu.khachCapNhatHoSo(req.params.id, req.body.full_name, req.body.phone, req.body.email) }); }
+        try { res.json({ success: true, message: "Cập nhật hồ sơ thành công!", user: await nghiepVu.khachCapNhatHoSo(req.params.id, req.body.full_name, req.body.phone, req.body.email, req.body.tax_code) }); }
         catch (e) { res.status(400).json({ success: false, message: e.message }); }
     }
 
@@ -221,7 +221,7 @@ class DieuKhienCuaHang {
     async datHangThanhToan(req, res) {
         try {
             const kq = await nghiepVu.datHangVaTaoHoaDon(req.body.user_id || 0, req.body.customer_name, req.body.shipping_address, req.body.promo_code, req.body.payment_method, req.body.selected_cart_ids, req.body.guest_items, req.body.customer_phone);
-            res.json({ success: true, message: `Đặt hàng thành công! Mã đơn #${kq.invoiceCode} (${kq.finalAmount.toLocaleString('vi-VN')} ₫). Tồn kho đã tự động trừ!`, data: kq });
+            res.json({ success: true, message: `Đặt hàng thành công! Mã đơn #${kq.invoiceCode} (${kq.finalAmount.toLocaleString('vi-VN')} ₫). Cảm ơn quý khách đã mua sắm tại Điện Máy Việt!`, data: kq });
         } catch (e) { res.status(400).json({ success: false, message: e.message }); }
     }
 
@@ -231,7 +231,7 @@ class DieuKhienCuaHang {
     }
 
     async khachHuyDon(req, res) {
-        try { await nghiepVu.khachTuHuyDonHang(req.params.id, req.body.user_id || 0, req.body.invoice_code || ''); res.json({ success: true, message: "Đã hủy đơn hàng và hoàn lại tồn kho!" }); }
+        try { await nghiepVu.khachTuHuyDonHang(req.params.id, req.body.user_id || 0, req.body.invoice_code || ''); res.json({ success: true, message: "Đã hủy đơn hàng thành công!" }); }
         catch (e) { res.status(400).json({ success: false, message: e.message }); }
     }
 

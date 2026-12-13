@@ -31,6 +31,7 @@ namespace DienMayVietApp
             full_name = "Lê Nguyễn Phú Hải",
             email = "phuhai.le@gmail.com",
             phone = "0988777666",
+            tax_code = "8012345002",
             role = "Customer"
         };
 
@@ -293,6 +294,7 @@ namespace DienMayVietApp
                 TxtProfName.Text = _currentUser.full_name;
                 TxtProfPhone.Text = _currentUser.phone;
                 TxtProfEmail.Text = _currentUser.email;
+                if (TxtProfTaxCode != null) TxtProfTaxCode.Text = string.IsNullOrWhiteSpace(_currentUser.tax_code) ? $"8012345{_currentUser.user_id:000}" : _currentUser.tax_code;
                 TxtAddrName.Text = _currentUser.full_name;
                 TxtAddrPhone.Text = _currentUser.phone;
             }
@@ -325,7 +327,11 @@ namespace DienMayVietApp
         private async void BtnLogout_Click(object sender, RoutedEventArgs e)
         {
             _currentUser = null;
+            _selectedOrder = null;
+            _activeOrderStatusFilter = "ALL";
             _cachedCart.Clear();
+            _guestCart.Clear();
+            _guestInvoiceCodes.Clear();
             _selectedCartIds.Clear();
             _uncheckedCartIds.Clear();
             _selectedVoucherCode = "";
@@ -333,8 +339,21 @@ namespace DienMayVietApp
             _cachedAddresses.Clear();
             _cachedNotifs.Clear();
             _lastTopNotifId = -1;
+
+            // Xóa sạch thông tin cá nhân & chi tiết hóa đơn của tài khoản cũ để trở về khách lẻ hoàn toàn mới
+            if (TxtGuestName != null) TxtGuestName.Text = "";
+            if (TxtGuestPhone != null) TxtGuestPhone.Text = "";
+            if (TxtNewCheckoutAddress != null) TxtNewCheckoutAddress.Text = "";
+            if (TxtProfName != null) TxtProfName.Text = "";
+            if (TxtProfPhone != null) TxtProfPhone.Text = "";
+            if (TxtProfEmail != null) TxtProfEmail.Text = "";
+            if (TxtProfTaxCode != null) TxtProfTaxCode.Text = "";
+            if (TxtAddrName != null) TxtAddrName.Text = "";
+            if (TxtAddrPhone != null) TxtAddrPhone.Text = "";
+            ClearOrderRightCorner();
+
             UpdateAuthUIState();
-            ShowToast("Bạn đã đăng xuất tài khoản. Hiện đang xem ở chế độ khách.");
+            ShowToast("Bạn đã đăng xuất tài khoản. Hiện đang ở chế độ khách lẻ hoàn toàn mới.");
             await LoadAppDataAsync();
             SwitchView("Shop");
         }
@@ -1294,20 +1313,51 @@ namespace DienMayVietApp
             }
         }
 
+        private void CommitDetailQtyInput()
+        {
+            if (TxtDetailQty == null) return;
+            int maxStock = _detailProduct != null && _detailProduct.stock_quantity > 0 ? _detailProduct.stock_quantity : 99;
+            if (!int.TryParse((TxtDetailQty.Text ?? "").Trim(), out int parsed) || parsed < 1)
+            {
+                _detailQty = 1;
+                ShowToast("Số lượng tối thiểu là 1 sản phẩm.", true);
+            }
+            else if (parsed > maxStock)
+            {
+                _detailQty = maxStock;
+                ShowToast($"Kho chỉ còn tối đa {maxStock} sản phẩm!", true);
+            }
+            else
+            {
+                _detailQty = parsed;
+            }
+            TxtDetailQty.Text = _detailQty.ToString();
+        }
+
+        private void TxtDetailQty_Commit(object sender, RoutedEventArgs e) => CommitDetailQtyInput();
+
+        private void TxtDetailQty_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter) { CommitDetailQtyInput(); Keyboard.ClearFocus(); }
+        }
+
         private void BtnDetailQtyMinus_Click(object sender, RoutedEventArgs e)
         {
+            CommitDetailQtyInput();
             if (_detailQty > 1) _detailQty--;
             TxtDetailQty.Text = _detailQty.ToString();
         }
 
         private void BtnDetailQtyPlus_Click(object sender, RoutedEventArgs e)
         {
+            CommitDetailQtyInput();
             if (_detailProduct != null && _detailQty < _detailProduct.stock_quantity) _detailQty++;
             TxtDetailQty.Text = _detailQty.ToString();
         }
 
         private async void BtnDetailAddCart_Click(object sender, RoutedEventArgs e)
         {
+            CommitDetailQtyInput();
             if (_detailProduct != null) await AddToCartAsync(_detailProduct.product_id, _detailQty, false);
         }
 
@@ -1606,11 +1656,39 @@ namespace DienMayVietApp
                 var qtyStack = new StackPanel { Orientation = Orientation.Horizontal };
                 var btnMinus = new Button { Content = "−", Width = 28, Height = 28, Background = Brushes.Transparent, BorderThickness = new Thickness(0), FontWeight = FontWeights.Bold, Cursor = Cursors.Hand };
                 btnMinus.Click += async (s, e) => await UpdateCartQtyAsync(c.cart_id, c.quantity - 1);
-                var lblQty = new TextBlock { Text = c.quantity.ToString(), Width = 30, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.Bold };
+                var txtQty = new TextBox
+                {
+                    Text = c.quantity.ToString(),
+                    Width = 42,
+                    Height = 28,
+                    BorderThickness = new Thickness(0),
+                    TextAlignment = TextAlignment.Center,
+                    VerticalContentAlignment = VerticalAlignment.Center,
+                    FontWeight = FontWeights.Bold,
+                    ToolTip = "Nhập trực tiếp số lượng cần mua rồi nhấn Enter"
+                };
+                async Task CommitCartQtyAsync()
+                {
+                    if (!int.TryParse((txtQty.Text ?? "").Trim(), out int val) || val < 1)
+                    {
+                        ShowToast("Số lượng tối thiểu là 1 sản phẩm.", true);
+                        txtQty.Text = c.quantity.ToString();
+                        return;
+                    }
+                    if (val > c.stock_quantity)
+                    {
+                        ShowToast($"Kho chỉ còn {c.stock_quantity} sản phẩm \"{c.product_name}\"!", true);
+                        val = c.stock_quantity;
+                    }
+                    if (val != c.quantity) await UpdateCartQtyAsync(c.cart_id, val);
+                    else txtQty.Text = val.ToString();
+                }
+                txtQty.LostFocus += async (s, e) => await CommitCartQtyAsync();
+                txtQty.KeyDown += async (s, e) => { if (e.Key == Key.Enter) { await CommitCartQtyAsync(); Keyboard.ClearFocus(); } };
                 var btnPlus = new Button { Content = "+", Width = 28, Height = 28, Background = Brushes.Transparent, BorderThickness = new Thickness(0), FontWeight = FontWeights.Bold, Cursor = Cursors.Hand };
                 btnPlus.Click += async (s, e) => await UpdateCartQtyAsync(c.cart_id, c.quantity + 1);
                 qtyStack.Children.Add(btnMinus);
-                qtyStack.Children.Add(lblQty);
+                qtyStack.Children.Add(txtQty);
                 qtyStack.Children.Add(btnPlus);
                 qtyBox.Child = qtyStack;
                 Grid.SetColumn(qtyBox, 3);
@@ -2283,11 +2361,15 @@ namespace DienMayVietApp
             {
                 OrdersListPanel.Children.Add(new TextBlock
                 {
-                    Text = "Chưa có đơn hàng nào khớp bộ lọc.",
+                    Text = _currentUser == null && _cachedOrders.Count == 0
+                        ? "Bạn đang ở chế độ khách lẻ mới — chưa có đơn hàng nào. Hãy đặt mua sản phẩm hoặc Đăng nhập để xem lịch sử đơn cũ."
+                        : "Chưa có đơn hàng nào khớp bộ lọc.",
                     Foreground = MutedTextBrush,
                     FontSize = 13.5,
+                    TextWrapping = TextWrapping.Wrap,
                     Margin = new Thickness(10)
                 });
+                ClearOrderRightCorner();
                 return;
             }
 
@@ -2359,6 +2441,35 @@ namespace DienMayVietApp
             DisplayOrderRightCorner(matched ?? filtered[0]);
         }
 
+        private void ClearOrderRightCorner()
+        {
+            _selectedOrder = null;
+            if (TxtOrderCornerBadge != null) TxtOrderCornerBadge.Text = "Trống";
+            if (TxtOrderCornerCode != null) TxtOrderCornerCode.Text = "-";
+            if (TxtOrderCornerDate != null) TxtOrderCornerDate.Text = "-";
+            if (TxtOrderCornerTotal != null) TxtOrderCornerTotal.Text = "0 ₫";
+            if (TxtOrderCornerStatus != null) TxtOrderCornerStatus.Text = "-";
+            if (TxtOrderCornerRecipient != null) TxtOrderCornerRecipient.Text = "Chưa có hóa đơn nào để hiển thị.";
+            if (TxtOrderCornerAddr != null) TxtOrderCornerAddr.Text = "Hãy đặt hàng mới hoặc Đăng nhập tài khoản để xem chi tiết hóa đơn.";
+            if (TxtOrderCornerPayment != null) TxtOrderCornerPayment.Text = "";
+
+            if (OrderCornerItemsList != null)
+            {
+                OrderCornerItemsList.Children.Clear();
+                OrderCornerItemsList.Children.Add(new TextBlock
+                {
+                    Text = "Chưa có dữ liệu sản phẩm trong hóa đơn.",
+                    Foreground = MutedTextBrush,
+                    FontSize = 12.5,
+                    TextWrapping = TextWrapping.Wrap
+                });
+            }
+
+            if (BtnExportOrderPdf != null) BtnExportOrderPdf.Visibility = Visibility.Collapsed;
+            if (BtnReorderMyOrder != null) BtnReorderMyOrder.Visibility = Visibility.Collapsed;
+            if (BtnCancelMyOrder != null) BtnCancelMyOrder.Visibility = Visibility.Collapsed;
+        }
+
         private void DisplayOrderRightCorner(OrderModel o)
         {
             _selectedOrder = o;
@@ -2367,7 +2478,8 @@ namespace DienMayVietApp
             TxtOrderCornerDate.Text = (o.created_at ?? "").Length >= 10 ? o.created_at.Substring(0, 10) : o.created_at;
             TxtOrderCornerTotal.Text = Vnd(o.final_amount);
             TxtOrderCornerStatus.Text = o.status;
-            TxtOrderCornerRecipient.Text = $"{o.customer_name} • MST VAT: {o.tax_code}";
+            string mstKhach = string.IsNullOrWhiteSpace(o.tax_code) ? "Khách lẻ (Cá nhân)" : o.tax_code;
+            TxtOrderCornerRecipient.Text = $"{o.customer_name} • MST KH: {mstKhach}";
             TxtOrderCornerAddr.Text = $"Địa chỉ: {o.shipping_address}";
             TxtOrderCornerPayment.Text = $"Thanh toán: {o.payment_method}";
 
@@ -2460,7 +2572,8 @@ namespace DienMayVietApp
 <div class='sheet' id='invoiceSheet'>
   <div style='text-align:center;border-bottom:2px solid #16a34a;padding-bottom:12px;margin-bottom:16px;'>
     <h2 style='margin:0;color:#15803d;'>HÓA ĐƠN GIÁ TRỊ GIA TĂNG — ĐIỆN MÁY VIỆT</h2>
-    <div>Mã hóa đơn: <b>{o.invoice_code}</b> | MST: <b>{o.tax_code}</b> | Ngày lập: <b>{o.created_at}</b></div>
+    <div>Mã hóa đơn: <b>{o.invoice_code}</b> | MST Cửa hàng: <b>0316889922</b> | Ngày lập: <b>{o.created_at}</b></div>
+    <div style='font-size:12px;color:#475569;margin-top:3px;'>MST Khách hàng: <b>{(string.IsNullOrWhiteSpace(o.tax_code) ? "Khách lẻ (Cá nhân)" : o.tax_code)}</b></div>
   </div>
   <table style='width:100%;border-collapse:collapse;margin-bottom:14px;' border='1' bordercolor='#bbf7d0' cellpadding='7'>
     <thead style='background:#ecfdf5;'><tr><th align='left'>Món hàng</th><th>SL</th><th align='right'>Đơn giá</th><th align='right'>Thành tiền (SL × Đơn giá)</th></tr></thead>
@@ -2560,7 +2673,8 @@ window.onload = () => setTimeout(savePdf, 350);
             {
                 full_name = TxtProfName.Text.Trim(),
                 phone = TxtProfPhone.Text.Trim(),
-                email = TxtProfEmail.Text.Trim()
+                email = TxtProfEmail.Text.Trim(),
+                tax_code = (TxtProfTaxCode?.Text ?? "").Trim()
             };
             var res = await _http.PutAsync($"/api/app/profile/{_currentUser.user_id}", new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json"));
             string json = await res.Content.ReadAsStringAsync();
@@ -2573,6 +2687,7 @@ window.onload = () => setTimeout(savePdf, 350);
                 _currentUser.full_name = payload.full_name;
                 _currentUser.phone = payload.phone;
                 _currentUser.email = payload.email;
+                _currentUser.tax_code = payload.tax_code;
                 UpdateAuthUIState();
             }
             ShowToast(msg, !ok);

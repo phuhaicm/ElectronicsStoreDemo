@@ -86,7 +86,9 @@ class KhoDuLieuSQL {
     kiemTraDangNhap(tenDangNhap, matKhau) {
         const sql = `
             SELECT user_id, username, full_name, COALESCE(email, '') AS email,
-                   phone, COALESCE(address, '') AS address, role
+                   phone, COALESCE(address, '') AS address,
+                   COALESCE(NULLIF(tax_code, ''), printf('8012345%03d', user_id)) AS tax_code,
+                   role
             FROM users
             WHERE username = ? AND password = ?`;
         return this.layMotDongSQL(sql, [tenDangNhap, matKhau]);
@@ -97,27 +99,39 @@ class KhoDuLieuSQL {
     }
 
     layTaiKhoanTheoMa(maNguoiDung) {
-        return this.layMotDongSQL("SELECT * FROM users WHERE user_id = ?", [maNguoiDung]);
+        return this.layMotDongSQL(
+            "SELECT *, COALESCE(NULLIF(tax_code, ''), printf('8012345%03d', user_id)) AS tax_code FROM users WHERE user_id = ?",
+            [maNguoiDung]
+        );
     }
 
     layDanhSachTaiKhoan() {
         const sql = `
             SELECT user_id, username, full_name, COALESCE(email, '') AS email,
-                   phone, COALESCE(address, '') AS address, role, created_at
+                   phone, COALESCE(address, '') AS address,
+                   COALESCE(NULLIF(tax_code, ''), printf('8012345%03d', user_id)) AS tax_code,
+                   role, created_at
             FROM users
             ORDER BY user_id DESC`;
         return this.layDanhSachSQL(sql);
     }
 
-    themTaiKhoanMoi(tenDangNhap, matKhau, hoTen, email, sdt, vaiTro, diaChi = '') {
+    themTaiKhoanMoi(tenDangNhap, matKhau, hoTen, email, sdt, vaiTro, diaChi = '', maSoThue = '') {
         const bayGio = this.layThoiGianHienTai();
+        const mst = String(maSoThue || '').trim() || (vaiTro === 'Admin' ? '0316889922' : ('80' + String(Date.now()).slice(-8)));
         const sql = `
-            INSERT INTO users (username, password, full_name, email, phone, address, role, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`;
-        return this.chayLenhSQL(sql, [tenDangNhap, matKhau, hoTen, email || '', sdt, diaChi || '', vaiTro, bayGio]);
+            INSERT INTO users (username, password, full_name, email, phone, address, tax_code, role, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+        return this.chayLenhSQL(sql, [tenDangNhap, matKhau, hoTen, email || '', sdt, diaChi || '', mst, vaiTro, bayGio]);
     }
 
-    capNhatHoSoTaiKhoan(maNguoiDung, hoTen, sdt, email = '') {
+    capNhatHoSoTaiKhoan(maNguoiDung, hoTen, sdt, email = '', maSoThue = null) {
+        if (maSoThue !== null && maSoThue !== undefined) {
+            return this.chayLenhSQL(
+                "UPDATE users SET full_name = ?, phone = ?, email = ?, tax_code = ? WHERE user_id = ?",
+                [hoTen, sdt, email, String(maSoThue).trim(), maNguoiDung]
+            );
+        }
         return this.chayLenhSQL(
             "UPDATE users SET full_name = ?, phone = ?, email = ? WHERE user_id = ?",
             [hoTen, sdt, email, maNguoiDung]
@@ -274,7 +288,8 @@ class KhoDuLieuSQL {
     layDanhSachHoaDon() {
         const sql = `
             SELECT o.*,
-                   COALESCE(i.tax_code, '0316889922') AS tax_code,
+                   COALESCE(NULLIF(u.tax_code, ''), NULLIF(i.tax_code, ''), 'Khách lẻ (Cá nhân)') AS tax_code,
+                   '0316889922' AS store_tax_code,
                    COALESCE(i.payment_status, 'Chờ xử lý') AS invoice_payment_status,
                    COALESCE(e.full_name, 'Trần Ngọc Anh') AS employee_name,
                    COALESCE(u.phone, '') AS user_phone
@@ -317,11 +332,12 @@ class KhoDuLieuSQL {
         );
     }
 
-    taoHoaDonVAT(maHD, maHoaDon, trangThaiTT = 'Chờ xử lý', maKH = 0, maNV = 3) {
+    taoHoaDonVAT(maHD, maHoaDon, trangThaiTT = 'Chờ xử lý', maKH = 0, maNV = 3, maSoThueKhach = '') {
         const bayGio = this.layThoiGianHienTai();
+        const mstKhach = String(maSoThueKhach || '').trim() || (Number(maKH) > 0 ? `8012345${String(maKH).padStart(3, '0')}` : 'Khách lẻ (Cá nhân)');
         return this.chayLenhSQL(
-            "INSERT INTO invoices (order_id, user_id, employee_id, invoice_code, tax_code, issued_date, issued_by, payment_status) VALUES (?, ?, ?, ?, '0316889922', ?, 'Hệ thống Điện Máy Việt', ?)",
-            [maHD, maKH || 0, maNV || 3, maHoaDon, bayGio, trangThaiTT]
+            "INSERT INTO invoices (order_id, user_id, employee_id, invoice_code, tax_code, issued_date, issued_by, payment_status) VALUES (?, ?, ?, ?, ?, ?, 'Hệ thống Điện Máy Việt', ?)",
+            [maHD, maKH || 0, maNV || 3, maHoaDon, mstKhach, bayGio, trangThaiTT]
         );
     }
 
@@ -349,7 +365,9 @@ class KhoDuLieuSQL {
         }
         if (dieuKien.length === 0) return Promise.resolve([]);
         const sql = `
-            SELECT o.*, COALESCE(i.tax_code, '0316889922') AS tax_code, COALESCE(i.payment_status, 'Chờ xử lý') AS invoice_payment_status
+            SELECT o.*, COALESCE(NULLIF(i.tax_code, ''), 'Khách lẻ (Cá nhân)') AS tax_code,
+                   '0316889922' AS store_tax_code,
+                   COALESCE(i.payment_status, 'Chờ xử lý') AS invoice_payment_status
             FROM orders o
             LEFT JOIN invoices i ON o.order_id = i.order_id
             WHERE ${dieuKien.join(' OR ')}
@@ -946,9 +964,14 @@ class KhoDuLieuSQL {
     /** [ÔN TẬP #13] Lọc nâng cao Hóa đơn bằng SQL (Trạng thái, Thực thu >= <=, Tháng/Quý/Năm, Ngày, Khu vực OR, Voucher) */
     timKiemNangCaoHoaDonSQL(dieuKienWhere, thamSo = [], sapXepSql = 'o.order_id DESC') {
         const sql = `
-            SELECT o.*, COALESCE(e.full_name, 'Phạm Ngọc Minh') AS employee_name
+            SELECT o.*,
+                   COALESCE(NULLIF(u.tax_code, ''), NULLIF(i.tax_code, ''), 'Khách lẻ (Cá nhân)') AS tax_code,
+                   '0316889922' AS store_tax_code,
+                   COALESCE(e.full_name, 'Phạm Ngọc Minh') AS employee_name
             FROM orders o
+            LEFT JOIN invoices i ON o.order_id = i.order_id
             LEFT JOIN employees e ON o.employee_id = e.employee_id
+            LEFT JOIN users u ON o.user_id = u.user_id
             ${dieuKienWhere ? 'WHERE ' + dieuKienWhere : ''}
             ORDER BY ${sapXepSql}`;
         return this.layDanhSachSQL(sql, thamSo);

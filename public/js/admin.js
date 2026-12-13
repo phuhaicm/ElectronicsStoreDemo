@@ -267,6 +267,7 @@ async function taiDuLieuQuanTri(showFeedback = false) {
 
         hienThiDanhSachThongBao();
         hienThiCanhBaoKhoVaBadge(d);
+        await taiThongKeTuSQL();
         hienThiThongKeVaBieuDo4Quy();
         hienThiBangHoaDon();
         hienThiSubFormChiTietHoaDon();
@@ -595,6 +596,7 @@ function datLaiBoLocVeNamHienHanh() {
     statSpotlightKey = '';
     statTopLimit = 10;
     showAllStats = false;
+    dongBoNutChonNhomThongKe();
     chonGioiHanTopThongKe(10);
     chonKieuBieuDoThongKe('grouped');
 }
@@ -2177,6 +2179,14 @@ function taoGiaoDienChiTietHoaDon(o) {
 <span class="sz-kv-val">${o.customer_name}</span>
     </div>
     <div class="sz-kv-row">
+<span class="sz-kv-label">MST Khách hàng</span>
+<span class="sz-kv-val font-monospace">${o.tax_code && o.tax_code !== '0316889922' ? o.tax_code : 'Khách lẻ (Cá nhân)'}</span>
+    </div>
+    <div class="sz-kv-row">
+<span class="sz-kv-label">MST Cửa hàng</span>
+<span class="sz-kv-val font-monospace text-muted">0316889922</span>
+    </div>
+    <div class="sz-kv-row">
 <span class="sz-kv-label">Địa chỉ giao</span>
 <span class="sz-kv-val" style="font-weight:500;">${o.shipping_address}</span>
     </div>
@@ -2235,7 +2245,8 @@ function taoMauHoaDonInAnHTML(o) {
     <div style="font-family:'Segoe UI',Arial,sans-serif; padding:24px; color:#0f291e; font-size:13px;">
 <div style="text-align:center; border-bottom:2px solid #16a34a; padding-bottom:12px; margin-bottom:16px;">
     <h2 style="margin:0; color:#15803d;">HÓA ĐƠN GIÁ TRỊ GIA TĂNG — ĐIỆN MÁY VIỆT</h2>
-    <div style="margin-top:4px; color:#475569;">Mã hóa đơn: <b>${o.invoice_code}</b> | MST: <b>${o.tax_code || '0316889922'}</b> | Ngày lập: <b>${o.created_at}</b></div>
+    <div style="margin-top:4px; color:#475569;">MST Đơn vị bán (Điện Máy Việt): <b>0316889922</b></div>
+    <div style="margin-top:2px; color:#475569;">Mã hóa đơn: <b>${o.invoice_code}</b> | Ngày lập: <b>${o.created_at}</b></div>
 </div>
 <table style="width:100%; border-collapse:collapse; margin-bottom:14px;" border="1" bordercolor="#bbf7d0" cellpadding="6">
     <thead style="background:#ecfdf5;">
@@ -2262,7 +2273,7 @@ ${rows.map(r => `
     <div style="display:flex; justify-content:space-between; margin-bottom:4px; color:#15803d;"><span>Trừ khuyến mãi Voucher ${o.promo_code ? '(' + o.promo_code + ')' : ''}:</span><b>-${vnd(o.discount_amount)}</b></div>
     <div style="display:flex; justify-content:space-between; border-top:1px solid #bbf7d0; padding-top:6px; font-size:16px; color:#dc2626;"><b>THỰC THU THANH TOÁN:</b><b>${vnd(o.final_amount)}</b></div>
 </div>
-<div style="margin-bottom:6px;"><b>Khách hàng nhận:</b> ${o.customer_name}</div>
+<div style="margin-bottom:6px;"><b>Khách hàng nhận:</b> ${o.customer_name} | <b>MST Khách hàng:</b> ${o.tax_code && o.tax_code !== '0316889922' ? o.tax_code : 'Khách lẻ (Cá nhân)'}</div>
 <div style="margin-bottom:6px;"><b>Địa chỉ giao hàng:</b> ${o.shipping_address}</div>
 <div style="margin-bottom:6px;"><b>Nhân viên phụ trách:</b> ${o.employee_name || 'Chuyên viên Kinh doanh Điện Máy Việt'}</div>
 <div style="margin-bottom:16px;"><b>Phương thức thanh toán:</b> ${o.payment_method} | <b>Trạng thái:</b> ${o.status}</div>
@@ -2278,7 +2289,7 @@ ${rows.map(r => `
 function xuatPdfHoaDon(orderId) {
     const o = cachedOrders.find(x => x.order_id === orderId);
     if (!o) return;
-    xuatTaiLieuThanhFilePDF(taoMauHoaDonInAnHTML(o), `HoaDon_${o.invoice_code}_DienMayViet.pdf`, 'portrait');
+    return xuatTaiLieuThanhFilePDF(taoMauHoaDonInAnHTML(o), `HoaDon_${o.invoice_code}_DienMayViet.pdf`, 'portrait');
 }
 
 /** [CHỨC NĂNG] Mở hộp thoại in ấn trực tiếp cho hóa đơn đang chọn */

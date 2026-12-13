@@ -318,7 +318,7 @@
                                     <Border BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="8" Background="White">
                                         <StackPanel Orientation="Horizontal">
                                             <Button Content="−" Width="34" Height="34" Background="Transparent" BorderThickness="0" FontWeight="Bold" FontSize="16" Cursor="Hand" Click="BtnDetailQtyMinus_Click"/>
-                                            <TextBlock x:Name="TxtDetailQty" Text="1" Width="40" TextAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" FontSize="14"/>
+                                            <TextBox x:Name="TxtDetailQty" Text="1" Width="48" Height="34" BorderThickness="0" TextAlignment="Center" VerticalContentAlignment="Center" FontWeight="Bold" FontSize="14" ToolTip="Nhập trực tiếp số lượng cần mua" LostFocus="TxtDetailQty_Commit" KeyDown="TxtDetailQty_KeyDown"/>
                                             <Button Content="+" Width="34" Height="34" Background="Transparent" BorderThickness="0" FontWeight="Bold" FontSize="16" Cursor="Hand" Click="BtnDetailQtyPlus_Click"/>
                                         </StackPanel>
                                     </Border>
@@ -588,17 +588,21 @@
                             </Border>
 
                             <Grid Margin="0,0,0,8">
-                                <TextBlock Text="Trạng thái đơn:" Foreground="#64748B" FontSize="12.5"/>
-                                <TextBlock x:Name="TxtOrderCornerStatus" Text="-" HorizontalAlignment="Right" FontWeight="Bold" Foreground="#15803D" FontSize="13"/>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Trạng thái đơn:" Foreground="#64748B" FontSize="12.5" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="1" x:Name="TxtOrderCornerStatus" Text="-" HorizontalAlignment="Right" FontWeight="Bold" Foreground="#15803D" FontSize="13" TextWrapping="Wrap" Margin="10,0,2,0"/>
                             </Grid>
-                            <TextBlock x:Name="TxtOrderCornerRecipient" Text="-" FontWeight="Bold" FontSize="13" Foreground="#0F291E" Margin="0,0,0,4"/>
+                            <TextBlock x:Name="TxtOrderCornerRecipient" Text="-" FontWeight="Bold" FontSize="13" Foreground="#0F291E" TextWrapping="Wrap" Margin="0,0,0,4"/>
                             <TextBlock x:Name="TxtOrderCornerAddr" Text="-" Foreground="#475569" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,8"/>
                             <TextBlock x:Name="TxtOrderCornerPayment" Text="-" Foreground="#0369A1" FontWeight="SemiBold" FontSize="12.5" Margin="0,0,0,12"/>
 
                             <StackPanel>
                                 <Button x:Name="BtnExportOrderPdf" Content="📄 Xuất File PDF / In Hóa Đơn Này" Style="{StaticResource OutlineButton}" Height="38" Margin="0,0,0,8" Visibility="Collapsed" Click="BtnExportOrderPdf_Click"/>
                                 <Button x:Name="BtnReorderMyOrder" Content="🔄 Mua Lại Đơn Hàng Này" Style="{StaticResource PrimaryPillButton}" Height="40" Margin="0,0,0,8" Visibility="Collapsed" Click="BtnReorderMyOrder_Click"/>
-                                <Button x:Name="BtnCancelMyOrder" Content="✕ Hủy Đơn Hàng Này (Hoàn Lại Kho)" Style="{StaticResource AccentButton}" Visibility="Collapsed" Click="BtnCancelMyOrder_Click"/>
+                                <Button x:Name="BtnCancelMyOrder" Content="✕ Hủy Đơn Hàng Này" Style="{StaticResource AccentButton}" Visibility="Collapsed" Click="BtnCancelMyOrder_Click"/>
                             </StackPanel>
                         </StackPanel>
                     </StackPanel>
@@ -642,7 +646,10 @@
                                     <TextBox x:Name="TxtProfPhone" Style="{StaticResource ModernTextBox}" Margin="0,0,0,10"/>
 
                                     <TextBlock Text="Email" FontSize="12" FontWeight="SemiBold" Foreground="#475569" Margin="0,0,0,4"/>
-                                    <TextBox x:Name="TxtProfEmail" Style="{StaticResource ModernTextBox}" Margin="0,0,0,14"/>
+                                    <TextBox x:Name="TxtProfEmail" Style="{StaticResource ModernTextBox}" Margin="0,0,0,10"/>
+
+                                    <TextBlock Text="Mã số thuế cá nhân / VAT riêng" FontSize="12" FontWeight="SemiBold" Foreground="#475569" Margin="0,0,0,4"/>
+                                    <TextBox x:Name="TxtProfTaxCode" Style="{StaticResource ModernTextBox}" Margin="0,0,0,14"/>
 
                                     <Button Content="Lưu Thông Tin Cá Nhân" Style="{StaticResource PrimaryPillButton}" Click="BtnSaveProfile_Click"/>
                                 </StackPanel>

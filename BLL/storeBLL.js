@@ -95,7 +95,8 @@ class NghiepVuCuaHang {
         }
 
         const diaChi = (duLieu.default_address || duLieu.address || '').trim();
-        const kq = await khoSQL.themTaiKhoanMoi(username.trim(), password.trim(), full_name.trim(), (email || '').trim(), sdtSach, vaiTro, diaChi);
+        const mstCaNhan = String(duLieu.tax_code || '').trim() || (vaiTro === 'Admin' ? '0316889922' : ('80' + String(Date.now()).slice(-8)));
+        const kq = await khoSQL.themTaiKhoanMoi(username.trim(), password.trim(), full_name.trim(), (email || '').trim(), sdtSach, vaiTro, diaChi, mstCaNhan);
 
         if (vaiTro === 'Customer' && diaChi !== '') {
             await khoSQL.themDiaChiMoi(kq.lastID, full_name.trim(), sdtSach, diaChi, 'Địa chỉ mặc định');
@@ -107,7 +108,7 @@ class NghiepVuCuaHang {
                 `Xin chào ${full_name.trim()}, bạn có thể dùng ngay mã SALE10 (Giảm 10% mọi đơn hàng) cho đơn hàng đầu tiên!`, ''
             );
         }
-        return { user_id: kq.lastID, username: username.trim(), full_name: full_name.trim(), email: (email || '').trim(), phone: sdtSach, role: vaiTro };
+        return { user_id: kq.lastID, username: username.trim(), full_name: full_name.trim(), email: (email || '').trim(), phone: sdtSach, tax_code: mstCaNhan, role: vaiTro };
     }
 
     // ==================================================================================
@@ -372,7 +373,12 @@ class NghiepVuCuaHang {
             await khoSQL.themChiTietHoaDon(kqHD.lastID, item.product_id, item.product_name, item.quantity, item.price, thanhTien);
             chiTietDaTao.push({ product_id: item.product_id, product_name: item.product_name, quantity: item.quantity, unit_price: item.price, line_total: thanhTien });
         }
-        await khoSQL.taoHoaDonVAT(kqHD.lastID, maHoaDon, 'Chờ xác nhận', uid, 3);
+        let mstKhach = 'Khách lẻ (Cá nhân)';
+        if (uid > 0) {
+            const tk = await khoSQL.layTaiKhoanTheoMa(uid);
+            if (tk && tk.tax_code) mstKhach = tk.tax_code;
+        }
+        await khoSQL.taoHoaDonVAT(kqHD.lastID, maHoaDon, 'Chờ xác nhận', uid, 3, mstKhach);
 
         // 5. Xóa món đã mua khỏi giỏ hàng (giữ lại món không tích chọn -> Tách đơn kiểu Shopee)
         if (!laKhachKhongLogin && uid > 0) {
@@ -446,9 +452,9 @@ class NghiepVuCuaHang {
         return await khoSQL.themDanhGiaSanPham(Number(duLieu.product_id), Number(duLieu.user_id) || 0, (duLieu.customer_name || 'Khách mua hàng').trim(), sao, String(duLieu.comment).trim());
     }
 
-    async khachCapNhatHoSo(maKH, hoTen, sdt, email = '') {
+    async khachCapNhatHoSo(maKH, hoTen, sdt, email = '', maSoThue = null) {
         if (!hoTen || !sdt) throw new Error("Vui lòng nhập đầy đủ họ tên và SĐT.");
-        await khoSQL.capNhatHoSoTaiKhoan(Number(maKH), hoTen.trim(), sdt.trim(), (email || '').trim());
+        await khoSQL.capNhatHoSoTaiKhoan(Number(maKH), hoTen.trim(), sdt.trim(), (email || '').trim(), maSoThue);
         return await khoSQL.layTaiKhoanTheoMa(Number(maKH));
     }
 

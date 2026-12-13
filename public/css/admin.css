@@ -762,17 +762,24 @@
         }
 
         .matrix-table-pro tbody td {
-            padding: 8px 9px;
-            font-size: 0.8rem;
+            padding: 8px 8px;
+            font-size: 0.78rem;
             border-bottom: 1px solid #e2e8f0;
+        }
+
+        .matrix-table-pro tbody td.text-end,
+        .matrix-table-pro tfoot td.text-end,
+        .matrix-table-pro thead th.text-end {
+            white-space: nowrap;
+            font-variant-numeric: tabular-nums;
         }
 
         .matrix-table-pro tfoot td {
             background: #e8f0fe !important;
             color: #0f291e;
             font-weight: 800;
-            font-size: 0.81rem;
-            padding: 9px 9px;
+            font-size: 0.79rem;
+            padding: 9px 8px;
             border-top: 2px solid #93c5fd;
         }
 

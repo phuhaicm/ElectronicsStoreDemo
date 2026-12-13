@@ -10,6 +10,7 @@ namespace DienMayVietApp
         public string full_name { get; set; } = "";
         public string email { get; set; } = "";
         public string phone { get; set; } = "";
+        public string tax_code { get; set; } = "";
         public string role { get; set; } = "Customer";
     }
 

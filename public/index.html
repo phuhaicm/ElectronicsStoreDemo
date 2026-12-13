@@ -10,7 +10,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
-    <link rel="stylesheet" href="/css/store.css?v=20261212">
+    <link rel="stylesheet" href="/css/store.css?v=20261215">
 </head>
 
 <body>
@@ -57,7 +57,13 @@
                 <button class="s-btn" type="button" onclick="timKiemSanPhamWeb()">Tìm kiếm</button>
             </div>
 
-            <div class="d-flex align-items-center gap-2">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <button class="btn btn-outline-danger btn-sm rounded-pill px-3 py-2 fw-bold position-relative"
+                    id="btnHeaderWishlist" onclick="moSanPhamYeuThichWeb()">
+                    <i class="fa-regular fa-heart me-1"></i>Yêu thích
+                    <span class="badge rounded-pill bg-danger ms-1" id="webWishBadge" style="display:none;">0</span>
+                </button>
+
                 <button class="btn btn-outline-secondary btn-sm rounded-pill px-3 py-2 fw-bold position-relative"
                     onclick="moThongBaoWeb()">
                     <i class="fa-regular fa-bell text-success me-1"></i>Thông báo
@@ -300,11 +306,13 @@
 
                             <div class="d-flex align-items-center gap-3 mb-4">
                                 <span class="fw-bold small">Số lượng:</span>
-                                <div class="input-group input-group-sm" style="width:120px;">
+                                <div class="input-group input-group-sm" style="width:132px;">
                                     <button class="btn btn-outline-secondary fw-bold" type="button"
                                         onclick="tangGiamSoLuongChiTiet(-1)">−</button>
-                                    <input type="text" class="form-control text-center fw-bold" id="dtQtyInput"
-                                        value="1" readonly>
+                                    <input type="number" min="1" class="form-control text-center fw-bold qty-direct-input"
+                                        id="dtQtyInput" value="1"
+                                        onchange="kiemTraSoLuongChiTietWeb(this)"
+                                        onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}">
                                     <button class="btn btn-outline-secondary fw-bold" type="button"
                                         onclick="tangGiamSoLuongChiTiet(1)">+</button>
                                 </div>
@@ -493,23 +501,39 @@
         </div>
     </div>
 
-    <!-- MODAL 3: ĐƠN HÀNG CỦA TÔI (HỖ TRỢ CẢ KHÁCH KHÔNG ĐĂNG NHẬP TRA CỨU BẰNG SĐT / MÃ HĐ) -->
+    <!-- MODAL 3: ĐƠN HÀNG CỦA TÔI & CHI TIẾT HÓA ĐƠN 2 CỘT CỐ ĐỊNH KÍCH THƯỚC KHUNG (ĐỒNG BỘ APP WPF) -->
     <div class="modal fade" id="modalMyOrders" tabindex="-1">
-        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-            <div class="modal-content rounded-4 border-0 shadow-lg">
-                <div class="modal-header text-white py-3 border-0" style="background:#064e3b;">
-                    <h5 class="modal-title fw-bold"><i class="fa-solid fa-box-open me-2"></i>Theo Dõi Đơn Hàng Đã Đặt
-                    </h5>
+        <div class="modal-dialog modal-xl modal-dialog-centered">
+            <div class="modal-content rounded-4 border-0 shadow-lg orders-modal-fixed">
+                <div class="modal-header text-white py-3 border-0 flex-shrink-0" style="background:linear-gradient(135deg,#065f46,#16a34a);">
+                    <h5 class="modal-title fw-bold"><i class="fa-solid fa-box-open me-2"></i>Đơn Hàng Đã Đặt &amp; Chi Tiết Hóa Đơn</h5>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                 </div>
-                <div class="modal-body p-4">
-                    <div class="input-group input-group-sm mb-3" id="guestOrderLookupBar">
-                        <span class="input-group-text bg-light fw-bold">Tra cứu đơn khách lẻ</span>
-                        <input type="text" class="form-control" id="txtGuestOrderLookup"
-                            placeholder="Nhập SĐT hoặc mã HĐ (VD: HD-1234)...">
-                        <button class="btn btn-success fw-bold" onclick="traCuuDonKhachVangLai()">Tra cứu</button>
+                <div class="modal-body p-4 d-flex flex-column overflow-hidden" style="background:#f8fdf9; flex:1; min-height:0;">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 flex-shrink-0">
+                        <div class="d-flex flex-wrap gap-1" id="webOrderStatusPills">
+                            <button type="button" class="quick-filter-pill active" onclick="chonLocTrangThaiDonWeb(this, 'ALL')">Tất cả</button>
+                            <button type="button" class="quick-filter-pill" onclick="chonLocTrangThaiDonWeb(this, 'Chờ xác nhận')">Chờ xác nhận</button>
+                            <button type="button" class="quick-filter-pill" onclick="chonLocTrangThaiDonWeb(this, 'Đã xác nhận')">Đã xác nhận</button>
+                            <button type="button" class="quick-filter-pill" onclick="chonLocTrangThaiDonWeb(this, 'Đang giao hàng')">Đang giao hàng</button>
+                            <button type="button" class="quick-filter-pill" onclick="chonLocTrangThaiDonWeb(this, 'Hoàn thành')">Hoàn thành</button>
+                            <button type="button" class="quick-filter-pill" onclick="chonLocTrangThaiDonWeb(this, 'Đã hủy')">Đã hủy</button>
+                        </div>
+                        <div class="input-group input-group-sm" id="guestOrderLookupBar" style="max-width:360px;">
+                            <span class="input-group-text bg-white fw-bold text-secondary">Tra cứu</span>
+                            <input type="text" class="form-control" id="txtGuestOrderLookup"
+                                placeholder="SĐT hoặc mã HĐ (VD: HD-1234)...">
+                            <button class="btn btn-success fw-bold" onclick="traCuuDonKhachVangLai()">Tìm</button>
+                        </div>
                     </div>
-                    <div id="myOrdersListContainer"></div>
+                    <div class="row g-3 orders-split-row">
+                        <div class="col-lg-6 orders-split-col">
+                            <div id="myOrdersListContainer" class="orders-left-scroll"></div>
+                        </div>
+                        <div class="col-lg-6 orders-split-col">
+                            <div id="webOrderDetailPanel" class="orders-right-card rounded-4 border bg-white shadow-sm overflow-hidden" style="border-color:#bbf7d0 !important;"></div>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -632,8 +656,133 @@
         </div>
     </div>
 
+    <!-- MODAL 7: SẢN PHẨM YÊU THÍCH (ĐỒNG BỘ VỚI APP WPF & SQLITE) -->
+    <div class="modal fade" id="modalWebWishlist" tabindex="-1">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content rounded-4 border-0 shadow-lg">
+                <div class="modal-header text-white py-3 border-0"
+                    style="background:linear-gradient(135deg,#be123c,#e11d48);">
+                    <h5 class="modal-title fw-bold"><i class="fa-solid fa-heart me-2"></i>Sản Phẩm Yêu Thích Của Bạn</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4" id="webWishlistContainer"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 8: QUẢN LÝ TÀI KHOẢN KHÁCH HÀNG (THÔNG TIN + MST VAT, ĐỔI MẬT KHẨU, SỔ ĐỊA CHỈ — ĐỒNG BỘ APP WPF) -->
+    <div class="modal fade" id="modalWebAccount" tabindex="-1">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content rounded-4 border-0 shadow-lg">
+                <div class="modal-header text-white py-3 border-0"
+                    style="background:linear-gradient(135deg,#065f46,#16a34a);">
+                    <h5 class="modal-title fw-bold"><i class="fa-solid fa-user-gear me-2"></i>Tài Khoản &amp; Sổ Địa Chỉ Giao Hàng</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="d-flex flex-wrap gap-2 mb-3 pb-3 border-bottom" id="webAccountTabBar">
+                        <button type="button" class="btn btn-sm rounded-pill fw-bold px-3 btn-success" id="btnAccTabProfile"
+                            onclick="chuyenTabTaiKhoanWeb('profile')"><i class="fa-regular fa-id-card me-1"></i>Thông tin cá nhân &amp; MST VAT</button>
+                        <button type="button" class="btn btn-sm rounded-pill fw-bold px-3 btn-outline-secondary" id="btnAccTabPassword"
+                            onclick="chuyenTabTaiKhoanWeb('password')"><i class="fa-solid fa-key me-1"></i>Đổi mật khẩu</button>
+                        <button type="button" class="btn btn-sm rounded-pill fw-bold px-3 btn-outline-secondary" id="btnAccTabAddress"
+                            onclick="chuyenTabTaiKhoanWeb('address')"><i class="fa-solid fa-location-dot me-1"></i>Sổ địa chỉ giao hàng</button>
+                    </div>
+
+                    <div id="webAccAlert"></div>
+
+                    <!-- TAB 1: THÔNG TIN CÁ NHÂN & MST VAT -->
+                    <div id="webAccPaneProfile">
+                        <form id="formWebProfile" onsubmit="luuHoSoTaiKhoanWeb(event)">
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label class="small fw-bold mb-1">Tên đăng nhập</label>
+                                    <input type="text" class="form-control bg-light" id="webProfUsername" readonly>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="small fw-bold mb-1">Họ và tên *</label>
+                                    <input type="text" class="form-control" id="webProfFullName" required>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="small fw-bold mb-1">Số điện thoại *</label>
+                                    <input type="text" class="form-control" id="webProfPhone" required>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="small fw-bold mb-1">Email</label>
+                                    <input type="email" class="form-control" id="webProfEmail" placeholder="email@example.com">
+                                </div>
+                                <div class="col-12">
+                                    <label class="small fw-bold mb-1">Mã số thuế VAT cá nhân / doanh nghiệp</label>
+                                    <input type="text" class="form-control font-monospace" id="webProfTaxCode" placeholder="VD: 8012345002">
+                                    <small class="text-muted">MST này thuộc riêng tài khoản của bạn khi xuất hóa đơn VAT (khác với MST cửa hàng Điện Máy Việt: <b>0316889922</b>).</small>
+                                </div>
+                            </div>
+                            <div class="mt-3 text-end">
+                                <button type="submit" class="btn btn-success rounded-pill px-4 fw-bold">
+                                    <i class="fa-solid fa-floppy-disk me-1"></i>Lưu Thông Tin Cá Nhân
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- TAB 2: ĐỔI MẬT KHẨU -->
+                    <div id="webAccPanePassword" style="display:none;">
+                        <form id="formWebPassword" onsubmit="doiMatKhauTaiKhoanWeb(event)">
+                            <div class="mb-3">
+                                <label class="small fw-bold mb-1">Mật khẩu hiện tại *</label>
+                                <input type="password" class="form-control" id="webOldPass" required>
+                            </div>
+                            <div class="mb-3">
+                                <label class="small fw-bold mb-1">Mật khẩu mới * (tối thiểu 4 ký tự)</label>
+                                <input type="password" class="form-control" id="webNewPass" minlength="4" required>
+                            </div>
+                            <div class="mb-3">
+                                <label class="small fw-bold mb-1">Nhập lại mật khẩu mới *</label>
+                                <input type="password" class="form-control" id="webConfirmPass" minlength="4" required>
+                            </div>
+                            <div class="text-end">
+                                <button type="submit" class="btn btn-success rounded-pill px-4 fw-bold">
+                                    <i class="fa-solid fa-shield-halved me-1"></i>Cập Nhật Mật Khẩu
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- TAB 3: SỔ ĐỊA CHỈ GIAO HÀNG -->
+                    <div id="webAccPaneAddress" style="display:none;">
+                        <div class="mb-3" id="webAccountAddrList"></div>
+                        <div class="p-3 rounded-4 border bg-light">
+                            <h6 class="fw-bold small text-success mb-2"><i class="fa-solid fa-plus-circle me-1"></i>Thêm Địa Chỉ Giao Hàng Mới</h6>
+                            <form id="formWebAddAddress" onsubmit="themDiaChiMoiWeb(event)">
+                                <div class="row g-2">
+                                    <div class="col-md-4">
+                                        <input type="text" class="form-control form-control-sm" id="webAddrLabel" placeholder="Nhãn (Nhà riêng / Văn phòng)" value="Nhà riêng">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <input type="text" class="form-control form-control-sm" id="webAddrName" placeholder="Tên người nhận *" required>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <input type="text" class="form-control form-control-sm" id="webAddrPhone" placeholder="Số điện thoại *" required>
+                                    </div>
+                                    <div class="col-12">
+                                        <input type="text" class="form-control form-control-sm" id="webAddrText" placeholder="Số nhà, đường, phường/xã, quận/huyện, tỉnh/TP *" required>
+                                    </div>
+                                </div>
+                                <div class="mt-2 text-end">
+                                    <button type="submit" class="btn btn-success btn-sm rounded-pill px-3 fw-bold">
+                                        <i class="fa-solid fa-plus me-1"></i>Lưu Địa Chỉ
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="/js/store.js?v=20261213"></script>
+    <script src="/js/store.js?v=20261216"></script>
 </body>
 
 </html>

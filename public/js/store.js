@@ -23,20 +23,43 @@ let cachedReviews = [];
 let cachedAddresses = [];
 let cachedServerCart = [];
 let cachedMyOrders = [];
+let cachedWebWishlistIds = [];
 
-// Giỏ hàng & mã đơn cho KHÁCH KHÔNG CẦN ĐĂNG NHẬP (lưu localStorage)
+// Giỏ hàng, yêu thích & mã đơn cho KHÁCH KHÔNG CẦN ĐĂNG NHẬP (lưu localStorage)
 let guestCart = JSON.parse(localStorage.getItem('dmv_guest_cart') || '[]');
 let guestOrderCodes = JSON.parse(localStorage.getItem('dmv_guest_orders') || '[]');
+let guestWishlistIds = JSON.parse(localStorage.getItem('dmv_guest_wishlist') || '[]');
 let selectedCartKeys = new Set();
 let uncheckedCartKeys = new Set();
 let selectedVoucherCode = '';
 let activeCategory = '';
 let currentDetailProduct = null;
 
-/** [CHỨC NĂNG] Lưu giỏ hàng & mã đơn của khách vãng lai (không cần đăng nhập) vào localStorage */
+/** [CHỨC NĂNG] Lưu giỏ hàng, yêu thích & mã đơn của khách vãng lai (không cần đăng nhập) vào localStorage */
 function luuTrangThaiKhachVangLai() {
     localStorage.setItem('dmv_guest_cart', JSON.stringify(guestCart));
     localStorage.setItem('dmv_guest_orders', JSON.stringify(guestOrderCodes));
+    localStorage.setItem('dmv_guest_wishlist', JSON.stringify(guestWishlistIds));
+}
+
+/** [CHỨC NĂNG] Lấy danh sách mã sản phẩm yêu thích hiện hành (SQLite nếu đã login, localStorage nếu khách lẻ) */
+function layDanhSachIdYeuThichWeb() {
+    return currentUser ? (cachedWebWishlistIds || []) : (guestWishlistIds || []);
+}
+
+/** [CHỨC NĂNG] Kiểm tra 1 sản phẩm có đang nằm trong Yêu thích hay không */
+function laSanPhamYeuThichWeb(productId) {
+    return layDanhSachIdYeuThichWeb().map(Number).includes(Number(productId));
+}
+
+/** [CHỨC NĂNG] Cập nhật số đếm badge nút Yêu thích trên Header */
+function capNhatBadgeYeuThichWeb() {
+    const cnt = layDanhSachIdYeuThichWeb().length;
+    const badge = document.getElementById('webWishBadge');
+    if (badge) {
+        badge.innerText = cnt;
+        badge.style.display = cnt > 0 ? 'inline-block' : 'none';
+    }
 }
 
 /** [CHỨC NĂNG] Lấy danh sách sản phẩm trong giỏ hàng (từ SQLite nếu đã đăng nhập hoặc từ localStorage nếu là khách vãng lai) */
@@ -73,7 +96,7 @@ function layDanhSachGioHangHienTai() {
 
 // HIỆU ỨNG THÔNG BÁO NHẤP NHÁY (CÓ NÚT TẮT + TỰ ĐỘNG TẮT SAU 4 GIÂY)
 /** [CHỨC NĂNG] Hiển thị thông báo nhấp nháy nổi bật khi thêm vào giỏ hàng / đặt hàng thành công */
-function hienThongBaoNhayThemGio({ title, message, imageUrl = '', showCartBtn = false, isError = false, durationMs = 4000 }) {
+function hienThongBaoNhayThemGio({ title, message, imageUrl = '', showCartBtn = false, orderCode = '', isError = false, durationMs = 4000 }) {
     const stack = document.getElementById('pulseToastStack');
     if (!stack) return;
 
@@ -107,7 +130,15 @@ function hienThongBaoNhayThemGio({ title, message, imageUrl = '', showCartBtn = 
                 <button class="btn btn-light border btn-sm py-0 px-2 rounded-pill" style="font-size:0.74rem;" onclick="this.closest('.pulse-toast').remove();">
                     Đóng
                 </button>
-            </div>` : ''}
+            </div>` : (orderCode ? `
+            <div class="mt-2 d-flex gap-2">
+                <button class="btn btn-success btn-sm py-0 px-2 rounded-pill fw-bold" style="font-size:0.74rem;" onclick="this.closest('.pulse-toast').remove(); moLichSuDonHangWeb('${orderCode}');">
+                    <i class="fa-solid fa-file-invoice-dollar me-1"></i>Xem chi tiết hóa đơn
+                </button>
+                <button class="btn btn-light border btn-sm py-0 px-2 rounded-pill" style="font-size:0.74rem;" onclick="this.closest('.pulse-toast').remove();">
+                    Đóng
+                </button>
+            </div>` : '')}
     </div>
 </div>
 <div class="pulse-toast-progress"></div>
@@ -143,6 +174,10 @@ function hienThiThanhTaiKhoanWeb() {
             <i class="fa-solid fa-circle-user me-1"></i>${currentUser.full_name}
         </button>
         <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+            <li><a class="dropdown-item small fw-semibold" href="javascript:void(0)" onclick="moHopThoaiTaiKhoanWeb('profile')"><i class="fa-regular fa-id-card me-2 text-success"></i>Thông tin tài khoản &amp; MST VAT</a></li>
+            <li><a class="dropdown-item small fw-semibold" href="javascript:void(0)" onclick="moHopThoaiTaiKhoanWeb('password')"><i class="fa-solid fa-key me-2 text-warning"></i>Đổi mật khẩu</a></li>
+            <li><a class="dropdown-item small fw-semibold" href="javascript:void(0)" onclick="moHopThoaiTaiKhoanWeb('address')"><i class="fa-solid fa-location-dot me-2 text-primary"></i>Sổ địa chỉ giao hàng</a></li>
+            <li><a class="dropdown-item small fw-semibold" href="javascript:void(0)" onclick="moSanPhamYeuThichWeb()"><i class="fa-solid fa-heart me-2 text-danger"></i>Sản phẩm yêu thích</a></li>
             <li><a class="dropdown-item small fw-semibold" href="javascript:void(0)" onclick="moLichSuDonHangWeb()"><i class="fa-solid fa-box-open me-2 text-success"></i>Đơn hàng của tôi</a></li>
             <li><hr class="dropdown-divider"></li>
             <li><a class="dropdown-item small text-danger fw-bold" href="javascript:void(0)" onclick="dangXuatKhachHangWeb()"><i class="fa-solid fa-right-from-bracket me-2"></i>Đăng xuất (Về chế độ khách)</a></li>
@@ -161,11 +196,36 @@ function dangXuatKhachHangWeb() {
     sessionStorage.removeItem('webCustomerSession');
     currentUser = null;
     cachedServerCart = [];
+    cachedAddresses = [];
+    cachedWebWishlistIds = [];
+    cachedMyOrders = [];
+    lastRenderedWebOrders = [];
+    selectedWebOrderId = null;
+    activeWebOrderStatusFilter = 'ALL';
+    guestCart = [];
+    guestOrderCodes = [];
+    guestWishlistIds = [];
+    luuTrangThaiKhachVangLai();
     selectedCartKeys.clear();
     uncheckedCartKeys.clear();
+    selectedVoucherCode = '';
+
+    ['chkCustName', 'chkCustPhone', 'chkCustAddr', 'txtGuestOrderLookup'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+    });
+    const ordBox = document.getElementById('myOrdersListContainer');
+    if (ordBox) ordBox.innerHTML = '<div class="text-center text-muted py-4 small">Bạn đang ở chế độ khách lẻ mới — chưa có đơn hàng nào.</div>';
+    hienThiChiTietHoaDonBenPhaiWeb(null);
+    ['modalMyOrders', 'modalWebAccount', 'modalWebWishlist'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) bootstrap.Modal.getInstance(el)?.hide();
+    });
+
     hienThiThanhTaiKhoanWeb();
+    capNhatBadgeYeuThichWeb();
     taiDuLieuCuaHangWeb();
-    hienThongBaoNhayThemGio({ title: 'Đã đăng xuất', message: 'Bạn vẫn có thể mua sắm & đặt hàng bình thường không cần đăng nhập!', durationMs: 3000 });
+    hienThongBaoNhayThemGio({ title: 'Đã đăng xuất', message: 'Bạn đã chuyển về chế độ khách lẻ hoàn toàn mới!', durationMs: 3000 });
 }
 
 /** [CHỨC NĂNG] Gọi API GET /api/app/data lấy Sản phẩm, Voucher, Giỏ hàng, Đơn hàng từ SQLite */
@@ -184,7 +244,9 @@ async function taiDuLieuCuaHangWeb() {
         cachedAddresses = d.addresses || [];
         cachedServerCart = d.cart || [];
         cachedWebNotifs = d.notifications || [];
+        cachedWebWishlistIds = d.wishlistProductIds || [];
         if (currentUser) cachedMyOrders = d.myOrders || [];
+        capNhatBadgeYeuThichWeb();
 
         // Đồng bộ thông báo thời gian thực từ Admin (VD: khi Admin bấm C1 duyệt đơn!)
         if (cachedWebNotifs.length > 0) {
@@ -596,10 +658,15 @@ async function timKiemSanPhamWeb() {
     }
     grid.innerHTML = list.map(p => {
         const sellable = p.price > 0 && p.stock_quantity > 0;
+        const liked = laSanPhamYeuThichWeb(p.product_id);
         return `
     <div class="p-card" onclick="moChiTietSanPhamWeb(${p.product_id})">
         <div class="p-thumb">
             ${p.price > 0 ? '<span class="p-disc-tag">-15%</span>' : ''}
+            <button type="button" class="p-wish-btn ${liked ? 'liked' : ''}" title="${liked ? 'Bỏ yêu thích' : 'Thêm vào yêu thích'}"
+                onclick="batTatYeuThichWeb(event, ${p.product_id})">
+                <i class="fa-${liked ? 'solid' : 'regular'} fa-heart"></i>
+            </button>
             <img src="${safeImgUrl(p.image_url)}" alt="${p.product_name}" onerror="this.src='https://images.unsplash.com/photo-1544244015-0df4b3ffc6b0?w=600&fm=jpg&fit=crop&q=80'">
         </div>
         <div class="p-body">
@@ -643,7 +710,11 @@ function moChiTietSanPhamWeb(productId) {
     document.getElementById('dtPrice').innerText = p.price > 0 ? vnd(p.price) : 'Chờ nhập kho định giá';
     document.getElementById('dtOldPrice').innerText = p.price > 0 ? vnd(Math.round(p.price * 1.15)) : '';
     document.getElementById('dtDesc').innerText = p.description || '';
-    document.getElementById('dtQtyInput').value = 1;
+    const dtQty = document.getElementById('dtQtyInput');
+    if (dtQty) {
+        dtQty.value = 1;
+        dtQty.max = Math.max(1, Number(p.stock_quantity) || 1);
+    }
     document.getElementById('btnDtAddCart').disabled = !sellable;
     document.getElementById('btnDtBuyNow').disabled = !sellable;
 
@@ -691,19 +762,38 @@ async function guiDanhGiaSanPhamWeb() {
     }
 }
 
+/** [CHỨC NĂNG] Kiểm tra số lượng gõ tay trực tiếp trong hộp thoại Chi tiết sản phẩm (chặn <= 0, chữ, vượt tồn kho) */
+function kiemTraSoLuongChiTietWeb(inputEl) {
+    if (!inputEl) return 1;
+    const maxStock = currentDetailProduct ? Math.max(1, Number(currentDetailProduct.stock_quantity) || 1) : 99;
+    let v = parseInt(String(inputEl.value || '').trim(), 10);
+    if (isNaN(v) || v < 1) {
+        v = 1;
+        hienThongBaoNhayThemGio({ title: 'Số lượng không hợp lệ', message: 'Số lượng mua tối thiểu là 1 sản phẩm.', isError: true, durationMs: 2600 });
+    } else if (v > maxStock) {
+        v = maxStock;
+        hienThongBaoNhayThemGio({ title: 'Vượt quá tồn kho', message: `Kho hiện chỉ còn ${maxStock} máy "${currentDetailProduct?.product_name || ''}". Đã điều chỉnh về ${maxStock}.`, isError: true, durationMs: 3200 });
+    }
+    inputEl.value = v;
+    return v;
+}
+
 /** [CHỨC NĂNG] Tăng hoặc giảm số lượng sản phẩm muốn mua trong hộp thoại chi tiết */
 function tangGiamSoLuongChiTiet(delta) {
     const el = document.getElementById('dtQtyInput');
     let v = (parseInt(el.value, 10) || 1) + delta;
     if (v < 1) v = 1;
-    if (currentDetailProduct && v > currentDetailProduct.stock_quantity) v = currentDetailProduct.stock_quantity;
+    if (currentDetailProduct && v > currentDetailProduct.stock_quantity) {
+        v = currentDetailProduct.stock_quantity;
+        hienThongBaoNhayThemGio({ title: 'Đạt giới hạn tồn kho', message: `Kho chỉ còn ${currentDetailProduct.stock_quantity} sản phẩm.`, isError: true, durationMs: 2600 });
+    }
     el.value = v;
 }
 
 /** [CHỨC NĂNG] Thêm sản phẩm với số lượng đã chọn từ trang chi tiết vào giỏ hàng */
 async function themGioTuChiTietSanPham(isBuyNow) {
     if (!currentDetailProduct) return;
-    const qty = parseInt(document.getElementById('dtQtyInput').value, 10) || 1;
+    const qty = kiemTraSoLuongChiTietWeb(document.getElementById('dtQtyInput'));
     bootstrap.Modal.getOrCreateInstance(document.getElementById('modalProductDetail')).hide();
     await themVaoGioHangWeb(currentDetailProduct.product_id, qty, isBuyNow);
 }
@@ -820,6 +910,38 @@ async function capNhatSoLuongTrongGio(itemKey, delta) {
             const g = guestCart.find(x => x.product_id === item.product_id);
             if (g) g.quantity = newQty;
         }
+        luuTrangThaiKhachVangLai();
+        capNhatSoLuongGioHang();
+    }
+    hienThiNoiDungGioHang();
+}
+
+/** [CHỨC NĂNG] Cập nhật số lượng khi khách gõ tay trực tiếp vào ô số lượng trong Giỏ hàng (chặn âm/chữ/vượt tồn kho) */
+async function datSoLuongTrucTiepTrongGio(itemKey, rawVal, inputEl) {
+    const items = layDanhSachGioHangHienTai();
+    const item = items.find(i => i.key === itemKey);
+    if (!item) return;
+
+    let newQty = parseInt(String(rawVal || '').trim(), 10);
+    if (isNaN(newQty) || newQty < 1) {
+        newQty = 1;
+        hienThongBaoNhayThemGio({ title: 'Số lượng không hợp lệ', message: 'Số lượng tối thiểu là 1 sản phẩm. Nếu muốn bỏ chọn hãy bấm nút Xóa.', isError: true, durationMs: 2800 });
+    } else if (newQty > item.stock_quantity) {
+        newQty = item.stock_quantity;
+        hienThongBaoNhayThemGio({ title: 'Vượt quá tồn kho', message: `Kho chỉ còn ${item.stock_quantity} máy "${item.product_name}". Đã tự chỉnh về ${item.stock_quantity}.`, isError: true, durationMs: 3200 });
+    }
+    if (inputEl) inputEl.value = newQty;
+
+    if (currentUser) {
+        await fetch(`/api/app/cart/${item.cart_id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ quantity: newQty })
+        });
+        await taiDuLieuCuaHangWeb();
+    } else {
+        const g = guestCart.find(x => x.product_id === item.product_id);
+        if (g) g.quantity = newQty;
         luuTrangThaiKhachVangLai();
         capNhatSoLuongGioHang();
     }
@@ -1067,10 +1189,13 @@ function hienThiNoiDungGioHang() {
                 </div>
             </div>
             <div class="d-flex align-items-center gap-2 flex-shrink-0">
-                <div class="input-group input-group-sm" style="width:86px;">
-                    <button class="btn btn-outline-secondary px-2 py-0" onclick="capNhatSoLuongTrongGio('${item.key}', -1)">−</button>
-                    <input type="text" class="form-control text-center px-0 py-0 fw-bold" value="${item.quantity}" readonly>
-                    <button class="btn btn-outline-secondary px-2 py-0" onclick="capNhatSoLuongTrongGio('${item.key}', 1)">+</button>
+                <div class="input-group input-group-sm" style="width:104px;">
+                    <button class="btn btn-outline-secondary px-2 py-0" type="button" onclick="capNhatSoLuongTrongGio('${item.key}', -1)">−</button>
+                    <input type="number" min="1" max="${item.stock_quantity}" class="form-control text-center px-1 py-0 fw-bold qty-direct-input"
+                        value="${item.quantity}"
+                        onchange="datSoLuongTrucTiepTrongGio('${item.key}', this.value, this)"
+                        onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}">
+                    <button class="btn btn-outline-secondary px-2 py-0" type="button" onclick="capNhatSoLuongTrongGio('${item.key}', 1)">+</button>
                 </div>
                 <div class="fw-bold text-danger text-end" style="min-width:95px;font-size:0.84rem;">${vnd(item.price * item.quantity)}</div>
                 <button class="btn btn-outline-danger btn-sm py-0 px-2" onclick="capNhatSoLuongTrongGio('${item.key}', -${item.quantity})"><i class="fa-solid fa-xmark"></i></button>
@@ -1204,11 +1329,12 @@ async function xacNhanDatHangWeb() {
         bootstrap.Modal.getOrCreateInstance(document.getElementById('modalCart')).hide();
         await taiDuLieuCuaHangWeb();
 
-        // Thông báo đặt hàng nhấp nháy & ở lại trang mua sắm (không chuyển sang chi tiết hóa đơn)
+        // Thông báo đặt hàng nhấp nháy kèm nút xem nhanh chi tiết hóa đơn vừa đặt
         hienThongBaoNhayThemGio({
             title: `🎉 Đặt hàng thành công #${d.data?.invoiceCode || ''}!`,
             message: d.message,
-            durationMs: 5500
+            orderCode: d.data?.invoiceCode || '',
+            durationMs: 6500
         });
     } finally {
         btn.disabled = false;
@@ -1216,10 +1342,23 @@ async function xacNhanDatHangWeb() {
     }
 }
 
-/** [CHỨC NĂNG] Mở hộp thoại Lịch sử đơn mua & Tra cứu đơn hàng cho khách vãng lai */
-async function moLichSuDonHangWeb() {
+let activeWebOrderStatusFilter = 'ALL';
+let selectedWebOrderId = null;
+
+/** [CHỨC NĂNG] Mở hộp thoại Lịch sử đơn mua & Xem chi tiết hóa đơn 2 cột */
+async function moLichSuDonHangWeb(focusInvoiceCode = '') {
+    activeWebOrderStatusFilter = 'ALL';
+    document.querySelectorAll('#webOrderStatusPills .quick-filter-pill').forEach((b, i) => b.classList.toggle('active', i === 0));
     bootstrap.Modal.getOrCreateInstance(document.getElementById('modalMyOrders')).show();
-    await hienThiDanhSachDonHangWeb();
+    await hienThiDanhSachDonHangWeb('', focusInvoiceCode);
+}
+
+/** [CHỨC NĂNG] Lọc đơn hàng theo trạng thái trên Web Mua Hàng */
+function chonLocTrangThaiDonWeb(btnEl, statusVal) {
+    activeWebOrderStatusFilter = statusVal || 'ALL';
+    document.querySelectorAll('#webOrderStatusPills .quick-filter-pill').forEach(b => b.classList.remove('active'));
+    if (btnEl) btnEl.classList.add('active');
+    veDanhSachVaChiTietDonHangWeb(lastRenderedWebOrders);
 }
 
 /** [CHỨC NĂNG] Tra cứu đơn hàng theo Mã hóa đơn hoặc SĐT qua API POST /api/app/guest-orders (SQL SELECT) */
@@ -1239,7 +1378,8 @@ function taoMauHoaDonKhachHTML(o) {
 <div style="font-family:'Segoe UI',Arial,sans-serif; padding:22px; color:#0f291e; font-size:13px;">
     <div style="text-align:center; border-bottom:2px solid #15803d; padding-bottom:10px; margin-bottom:14px;">
         <h2 style="margin:0; color:#15803d;">HÓA ĐƠN MUA HÀNG ĐIỆN MÁY VIỆT</h2>
-        <div>Mã HĐ: <b>${o.invoice_code}</b> | Ngày đặt: <b>${o.created_at}</b> | MST: 0316889922</div>
+        <div>MST Cửa hàng: <b>0316889922</b> | Mã HĐ: <b>${o.invoice_code}</b> | Ngày đặt: <b>${o.created_at}</b></div>
+        <div>MST Khách hàng: <b>${o.tax_code && o.tax_code !== '0316889922' ? o.tax_code : 'Khách lẻ (Cá nhân)'}</b></div>
     </div>
     <table style="width:100%; border-collapse:collapse; margin-bottom:12px;" border="1" bordercolor="#bbf7d0" cellpadding="6">
         <thead style="background:#ecfdf5;">
@@ -1305,15 +1445,15 @@ function inHoaDonKhachWeb(orderId) {
     w.document.close();
 }
 
-/** [CHỨC NĂNG] Hiển thị danh sách đơn hàng đã đặt cùng trạng thái giao hàng thời gian thực */
-async function hienThiDanhSachDonHangWeb(lookupKw = '') {
-    const box = document.getElementById('myOrdersListContainer');
+/** [CHỨC NĂNG] Hiển thị danh sách đơn hàng đã đặt cùng khung Chi tiết hóa đơn bên phải (đồng bộ App WPF) */
+async function hienThiDanhSachDonHangWeb(lookupKw = '', focusInvoiceCode = '') {
     let orders = [];
     if (currentUser && !lookupKw) {
         await taiDuLieuCuaHangWeb();
         orders = cachedMyOrders || [];
     } else {
         const codes = [...guestOrderCodes];
+        if (focusInvoiceCode && !codes.includes(focusInvoiceCode)) codes.unshift(focusInvoiceCode);
         let phone = '';
         if (lookupKw) {
             if (lookupKw.toUpperCase().startsWith('HD-')) codes.push(lookupKw.toUpperCase());
@@ -1329,29 +1469,216 @@ async function hienThiDanhSachDonHangWeb(lookupKw = '') {
         }
     }
     lastRenderedWebOrders = orders;
+    if (focusInvoiceCode) {
+        const found = orders.find(x => String(x.invoice_code).toUpperCase() === String(focusInvoiceCode).toUpperCase());
+        if (found) selectedWebOrderId = found.order_id;
+    }
+    veDanhSachVaChiTietDonHangWeb(orders);
+}
 
-    if (orders.length === 0) {
-        box.innerHTML = `<div class="text-center text-muted py-4 small">Chưa có đơn hàng nào. Đặt hàng xong hoặc nhập SĐT/Mã hóa đơn (VD: HD-xxxx) để tra cứu!</div>`;
+/** [CHỨC NĂNG] Vẽ danh sách đơn hàng bên trái & tự chọn đơn hiển thị chi tiết hóa đơn bên phải */
+function veDanhSachVaChiTietDonHangWeb(allOrders) {
+    const box = document.getElementById('myOrdersListContainer');
+    if (!box) return;
+    const list = (allOrders || []).filter(o => activeWebOrderStatusFilter === 'ALL' || o.status === activeWebOrderStatusFilter);
+
+    if (list.length === 0) {
+        selectedWebOrderId = null;
+        box.innerHTML = `<div class="p-4 border rounded-4 bg-white text-center text-muted small d-flex flex-column align-items-center justify-content-center flex-grow-1">
+            <i class="fa-solid fa-box-open fa-2x mb-2 opacity-25"></i>
+            <div>${!currentUser && (!allOrders || allOrders.length === 0)
+                ? 'Bạn đang ở chế độ khách lẻ — chưa có đơn hàng nào. Đặt hàng xong hoặc nhập SĐT/Mã HĐ (VD: HD-xxxx) để tra cứu!'
+                : 'Chưa có đơn hàng nào khớp bộ lọc trạng thái này.'}</div>
+        </div>`;
+        hienThiChiTietHoaDonBenPhaiWeb(null);
         return;
     }
-    box.innerHTML = orders.map(o => `
-<div class="p-3 mb-2 border rounded-4 bg-white">
+
+    let currentSel = list.find(x => x.order_id === selectedWebOrderId) || list[0];
+    selectedWebOrderId = currentSel.order_id;
+
+    box.innerHTML = list.map(o => {
+        const isSel = o.order_id === selectedWebOrderId;
+        return `
+<div class="p-3 mb-2 border rounded-4 ${isSel ? 'border-success bg-success-subtle shadow-sm' : 'bg-white'}"
+     style="cursor:pointer; transition:all 0.15s;" onclick="chonXemChiTietDonWeb(${o.order_id})">
     <div class="d-flex justify-content-between align-items-center mb-1">
         <span class="fw-bold font-monospace text-success">${o.invoice_code} <small class="text-muted fw-normal">• ${o.created_at}</small></span>
         <span class="badge rounded-pill ${o.status === 'Chờ xác nhận' ? 'bg-warning-subtle text-warning-emphasis border border-warning' : (o.status === 'Đã hủy' ? 'bg-danger-subtle text-danger' : 'bg-success-subtle text-success')}">${o.status}</span>
     </div>
     <div class="small fw-semibold text-dark">${o.items_summary}</div>
-    <div class="small text-muted mt-1"><i class="fa-solid fa-location-dot text-danger me-1"></i>${o.shipping_address}</div>
-    <div class="d-flex justify-content-between align-items-center mt-2 pt-2 border-top flex-wrap gap-2">
-        <span class="small text-muted">Tổng: ${vnd(o.total_amount)} • Voucher: -${vnd(o.discount_amount)}</span>
-        <div class="d-flex align-items-center gap-2">
-            <span class="fw-bold text-danger">Thực thu: ${vnd(o.final_amount)}</span>
-            <button class="btn btn-outline-danger btn-sm py-0 px-2 rounded-pill" onclick="xuatPdfHoaDonKhachWeb(${o.order_id})"><i class="fa-solid fa-file-pdf me-1"></i>PDF</button>
-            <button class="btn btn-outline-secondary btn-sm py-0 px-2 rounded-pill" onclick="inHoaDonKhachWeb(${o.order_id})"><i class="fa-solid fa-print me-1"></i>In</button>
-            ${o.status === 'Chờ xác nhận' ? `<button class="btn btn-danger btn-sm py-0 px-2 rounded-pill" onclick="huyDonHangKhachWeb(${o.order_id}, '${o.invoice_code}')">Hủy đơn</button>` : ''}
+    <div class="small text-muted mt-1 text-truncate"><i class="fa-solid fa-location-dot text-danger me-1"></i>${o.shipping_address} • <span class="font-monospace">MST KH: ${o.tax_code && o.tax_code !== '0316889922' ? o.tax_code : 'Khách lẻ'}</span></div>
+    <div class="d-flex justify-content-between align-items-center mt-2 pt-2 border-top">
+        <span class="small text-muted">${o.payment_method}</span>
+        <span class="fw-bold text-danger">${vnd(o.final_amount)}</span>
+    </div>
+</div>`;
+    }).join('');
+
+    hienThiChiTietHoaDonBenPhaiWeb(currentSel);
+}
+
+/** [CHỨC NĂNG] Chọn 1 đơn hàng bên trái để xem chi tiết hóa đơn bên phải */
+function chonXemChiTietDonWeb(orderId) {
+    selectedWebOrderId = Number(orderId);
+    veDanhSachVaChiTietDonHangWeb(lastRenderedWebOrders);
+}
+
+/** [CHỨC NĂNG] Dựng khung Chi tiết Hóa đơn bên phải trên Web Mua Hàng (đồng bộ App WPF) */
+function hienThiChiTietHoaDonBenPhaiWeb(o) {
+    const panel = document.getElementById('webOrderDetailPanel');
+    if (!panel) return;
+    if (!o) {
+        panel.innerHTML = `
+        <div class="px-3 py-2 text-white d-flex justify-content-between align-items-center flex-shrink-0" style="background:#065f46;">
+            <span class="fw-bold small">CHI TIẾT HÓA ĐƠN</span>
+            <span class="small text-white-50">Trống</span>
+        </div>
+        <div class="p-4 text-center text-muted small d-flex flex-column align-items-center justify-content-center flex-grow-1">
+            <i class="fa-regular fa-file-lines fa-2x mb-2 opacity-50"></i>
+            <div class="fw-semibold text-dark">Chưa có hóa đơn nào để hiển thị</div>
+            <div class="mt-1">Hãy đặt hàng mới hoặc chọn một đơn hàng bên trái để xem chi tiết hóa đơn.</div>
+        </div>`;
+        return;
+    }
+
+    const rows = (o.details && o.details.length > 0)
+        ? o.details.map(d => ({
+            name: d.product_name,
+            qty: Number(d.quantity) || 1,
+            unit: Number(d.unit_price) || 0,
+            total: Number(d.line_total) || ((Number(d.unit_price) || 0) * (Number(d.quantity) || 1))
+        }))
+        : [{ name: o.items_summary, qty: 1, unit: Number(o.total_amount) || 0, total: Number(o.total_amount) || 0 }];
+
+    const dateShort = String(o.created_at || '').slice(0, 10);
+    const mstKhach = (o.tax_code && o.tax_code !== '0316889922') ? o.tax_code : 'Khách lẻ (Cá nhân)';
+    const promoTag = o.promo_code ? ` (${o.promo_code})` : '';
+
+    panel.innerHTML = `
+    <div class="px-3 py-2 text-white d-flex justify-content-between align-items-center flex-shrink-0" style="background:#065f46;">
+        <span class="fw-bold small">CHI TIẾT HÓA ĐƠN</span>
+        <span class="fw-bold font-monospace small" style="color:#86efac;">${o.invoice_code}</span>
+    </div>
+    <div class="p-2 px-3 border-bottom flex-shrink-0" style="background:#f0fdf4;">
+        <div class="row g-2 text-center">
+            <div class="col-4">
+                <div class="bg-white border rounded-3 py-2 px-1" style="border-color:#bbf7d0 !important;">
+                    <div class="text-muted fw-bold" style="font-size:0.65rem;">MÃ HÓA ĐƠN</div>
+                    <div class="fw-bold text-success font-monospace small">${o.invoice_code}</div>
+                </div>
+            </div>
+            <div class="col-4">
+                <div class="bg-white border rounded-3 py-2 px-1" style="border-color:#bbf7d0 !important;">
+                    <div class="text-muted fw-bold" style="font-size:0.65rem;">NGÀY ĐẶT</div>
+                    <div class="fw-bold text-dark small">${dateShort}</div>
+                </div>
+            </div>
+            <div class="col-4">
+                <div class="bg-white border rounded-3 py-2 px-1" style="border-color:#bbf7d0 !important;">
+                    <div class="text-muted fw-bold" style="font-size:0.65rem;">THÀNH TIỀN</div>
+                    <div class="fw-bold text-danger small">${vnd(o.final_amount)}</div>
+                </div>
+            </div>
         </div>
     </div>
-</div>`).join('');
+    <div class="p-3 orders-right-body">
+        <div class="small fw-bold text-success mb-2">✓ Chi tiết món hàng (SL × Đơn giá = Thành tiền) &amp; Thực thu:</div>
+        <div class="p-2 px-3 rounded-3 border mb-3" style="background:#f8fafc; border-color:#bbf7d0 !important;">
+            ${rows.map(r => `
+                <div class="d-flex justify-content-between align-items-center gap-2 py-1">
+                    <div class="overflow-hidden">
+                        <div class="fw-bold small text-dark text-truncate" title="${r.name}">${r.name}</div>
+                        <div class="text-muted" style="font-size:0.74rem;">SL: <b>${r.qty}</b> × Đơn giá: ${vnd(r.unit)}</div>
+                    </div>
+                    <div class="fw-bold small text-dark text-nowrap">${vnd(r.total)}</div>
+                </div>
+            `).join('')}
+            <div class="border-top mt-2 pt-2 small" style="border-color:#bbf7d0 !important;">
+                <div class="d-flex justify-content-between mb-1">
+                    <span class="text-secondary">Cộng tổng tiền hàng (∑ SL × Đơn giá):</span>
+                    <b class="text-dark">${vnd(o.total_amount)}</b>
+                </div>
+                <div class="d-flex justify-content-between mb-1 text-success">
+                    <span>Trừ Voucher khuyến mãi${promoTag}:</span>
+                    <b>-${vnd(o.discount_amount)}</b>
+                </div>
+                <div class="d-flex justify-content-between pt-1 fw-bold">
+                    <span class="text-dark">THỰC THU (Tổng tiền − Voucher):</span>
+                    <span class="text-danger fs-6">${vnd(o.final_amount)}</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="small mb-3">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+                <span class="text-muted">Trạng thái đơn:</span>
+                <span class="fw-bold ${o.status === 'Đã hủy' ? 'text-danger' : 'text-success'}">${o.status}</span>
+            </div>
+            <div class="fw-bold text-dark">${o.customer_name} • <span class="font-monospace">MST KH: ${mstKhach}</span></div>
+            <div class="text-muted" style="font-size:0.78rem;">MST Cửa hàng (Điện Máy Việt): <b class="font-monospace">0316889922</b></div>
+            <div class="text-secondary mt-1">Địa chỉ: ${o.shipping_address}</div>
+            <div class="text-primary fw-semibold mt-1">Thanh toán: ${o.payment_method}</div>
+        </div>
+
+        <div class="d-grid gap-2">
+            <div class="d-flex gap-2">
+                <button type="button" class="btn btn-outline-danger btn-sm rounded-pill fw-bold flex-grow-1 py-2" onclick="xuatPdfHoaDonKhachWeb(${o.order_id})">
+                    <i class="fa-solid fa-file-pdf me-1"></i>Xuất File PDF
+                </button>
+                <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill fw-bold flex-grow-1 py-2" onclick="inHoaDonKhachWeb(${o.order_id})">
+                    <i class="fa-solid fa-print me-1"></i>In Hóa Đơn
+                </button>
+            </div>
+            <button type="button" class="btn btn-success btn-sm rounded-pill fw-bold py-2" onclick="muaLaiDonHangWeb(${o.order_id})">
+                <i class="fa-solid fa-rotate-right me-1"></i>Mua Lại Đơn Hàng Này
+            </button>
+            ${o.status === 'Chờ xác nhận' ? `
+                <button type="button" class="btn btn-danger btn-sm rounded-pill fw-bold py-2" onclick="huyDonHangKhachWeb(${o.order_id}, '${o.invoice_code}')">
+                    <i class="fa-solid fa-xmark me-1"></i>Hủy Đơn Hàng Này
+                </button>` : ''}
+        </div>
+    </div>`;
+}
+
+/** [CHỨC NĂNG] Mua lại toàn bộ sản phẩm trong 1 đơn hàng cũ trên Web Mua Hàng */
+async function muaLaiDonHangWeb(orderId) {
+    const o = lastRenderedWebOrders.find(x => x.order_id === orderId);
+    if (!o) return;
+    if (currentUser) {
+        const res = await fetch(`/api/app/orders/${orderId}/reorder`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ user_id: currentUser.user_id })
+        });
+        const d = await res.json();
+        hienThongBaoNhayThemGio({ title: d.success ? '🛒 Đã thêm vào giỏ hàng!' : 'Không thể mua lại', message: d.message, isError: !d.success, showCartBtn: d.success });
+        if (d.success) {
+            await taiDuLieuCuaHangWeb();
+            bootstrap.Modal.getInstance(document.getElementById('modalMyOrders'))?.hide();
+            moGioHangVaThanhToan();
+        }
+    } else {
+        const rows = (o.details && o.details.length > 0) ? o.details : [];
+        let added = 0;
+        for (const d of rows) {
+            const prod = cachedProducts.find(p => Number(p.product_id) === Number(d.product_id) && p.stock_quantity > 0 && p.price > 0);
+            if (!prod) continue;
+            const qty = Math.min(Number(d.quantity) || 1, prod.stock_quantity);
+            const ex = guestCart.find(g => g.product_id === prod.product_id);
+            if (ex) ex.quantity = Math.min(prod.stock_quantity, ex.quantity + qty);
+            else guestCart.push({ product_id: prod.product_id, quantity: qty });
+            added++;
+        }
+        luuTrangThaiKhachVangLai();
+        capNhatSoLuongGioHang();
+        if (added > 0) {
+            bootstrap.Modal.getInstance(document.getElementById('modalMyOrders'))?.hide();
+            moGioHangVaThanhToan();
+            hienThongBaoNhayThemGio({ title: '🛒 Đã thêm lại vào giỏ!', message: `Đã đưa ${added} sản phẩm từ đơn #${o.invoice_code} vào giỏ hàng.` });
+        } else {
+            hienThongBaoNhayThemGio({ title: 'Không thể mua lại', message: 'Các sản phẩm trong đơn hiện đã hết hàng.', isError: true });
+        }
+    }
 }
 
 /** [CHỨC NĂNG] Hủy đơn hàng đang chờ xác nhận (SQL: UPDATE orders SET status='Đã hủy' + hoàn lại tồn kho) */
@@ -1418,6 +1745,247 @@ document.getElementById('formStoreRegister').addEventListener('submit', async (e
     }
 });
 
+// =========================================================================
+// TÍNH NĂNG YÊU THÍCH & QUẢN LÝ TÀI KHOẢN / ĐỔI MẬT KHẨU / SỔ ĐỊA CHỈ (ĐỒNG BỘ APP WPF)
+// =========================================================================
+
+/** [CHỨC NĂNG] Bật/tắt Yêu thích sản phẩm (SQL: POST /api/app/wishlist/toggle nếu đã login, localStorage nếu khách lẻ) */
+async function batTatYeuThichWeb(event, productId) {
+    if (event) event.stopPropagation();
+    const pid = Number(productId);
+    const prod = cachedProducts.find(p => Number(p.product_id) === pid);
+    if (currentUser) {
+        const res = await fetch('/api/app/wishlist/toggle', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ user_id: currentUser.user_id, product_id: pid })
+        });
+        const d = await res.json();
+        if (d.success) {
+            await taiDuLieuCuaHangWeb();
+            hienThongBaoNhayThemGio({
+                title: (d.data?.added ?? d.data?.liked) ? '❤️ Đã thêm vào Yêu thích' : 'Đã bỏ Yêu thích',
+                message: prod ? prod.product_name : d.message,
+                durationMs: 2500
+            });
+        }
+    } else {
+        const idx = guestWishlistIds.map(Number).indexOf(pid);
+        let liked = false;
+        if (idx >= 0) guestWishlistIds.splice(idx, 1);
+        else { guestWishlistIds.push(pid); liked = true; }
+        luuTrangThaiKhachVangLai();
+        capNhatBadgeYeuThichWeb();
+        timKiemSanPhamWeb();
+        hienThongBaoNhayThemGio({
+            title: liked ? '❤️ Đã thêm vào Yêu thích' : 'Đã bỏ Yêu thích',
+            message: prod ? prod.product_name : '',
+            durationMs: 2500
+        });
+    }
+    const wlModal = document.getElementById('modalWebWishlist');
+    if (wlModal && wlModal.classList.contains('show')) hienThiDanhSachYeuThichWeb();
+}
+
+/** [CHỨC NĂNG] Mở hộp thoại danh sách Sản phẩm Yêu thích */
+function moSanPhamYeuThichWeb() {
+    hienThiDanhSachYeuThichWeb();
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalWebWishlist')).show();
+}
+
+/** [CHỨC NĂNG] Dựng danh sách sản phẩm yêu thích trong Modal */
+function hienThiDanhSachYeuThichWeb() {
+    const box = document.getElementById('webWishlistContainer');
+    if (!box) return;
+    const ids = new Set(layDanhSachIdYeuThichWeb().map(Number));
+    const list = cachedProducts.filter(p => ids.has(Number(p.product_id)));
+    if (list.length === 0) {
+        box.innerHTML = `<div class="text-center py-4 text-muted">
+            <i class="fa-regular fa-heart fa-3x text-danger opacity-50 mb-2"></i>
+            <div class="fw-bold">Chưa có sản phẩm yêu thích nào</div>
+            <div class="small mt-1">Nhấn biểu tượng trái tim ❤️ ở góc trên mỗi sản phẩm để lưu lại xem sau!</div>
+        </div>`;
+        return;
+    }
+    box.innerHTML = list.map(p => {
+        const sellable = p.price > 0 && p.stock_quantity > 0;
+        return `
+        <div class="d-flex align-items-center justify-content-between gap-3 p-3 mb-2 border rounded-4 bg-white">
+            <div class="d-flex align-items-center gap-3 overflow-hidden" style="cursor:pointer;"
+                 onclick="bootstrap.Modal.getOrCreateInstance(document.getElementById('modalWebWishlist')).hide(); moChiTietSanPhamWeb(${p.product_id});">
+                <img src="${safeImgUrl(p.image_url)}" style="width:62px;height:62px;object-fit:contain;" class="rounded border bg-light p-1 flex-shrink-0">
+                <div class="overflow-hidden">
+                    <span class="badge bg-success-subtle text-success mb-1" style="font-size:0.68rem;">${p.category}</span>
+                    <div class="fw-bold text-dark text-truncate">${p.product_name}</div>
+                    <div class="small"><b class="text-danger">${p.price > 0 ? vnd(p.price) : 'Chờ định giá'}</b> • <span class="text-muted">Kho còn ${p.stock_quantity}</span></div>
+                </div>
+            </div>
+            <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                <button class="btn btn-success btn-sm rounded-pill px-3 fw-bold" ${!sellable ? 'disabled' : ''}
+                    onclick="themVaoGioHangWeb(${p.product_id}, 1, false)"><i class="fa-solid fa-cart-plus me-1"></i>Thêm giỏ</button>
+                <button class="btn btn-outline-danger btn-sm rounded-pill px-2" title="Bỏ yêu thích"
+                    onclick="batTatYeuThichWeb(event, ${p.product_id})"><i class="fa-solid fa-heart-crack"></i></button>
+            </div>
+        </div>`;
+    }).join('');
+}
+
+/** [CHỨC NĂNG] Mở hộp thoại Quản lý Tài khoản (Thông tin + MST VAT, Đổi mật khẩu, Sổ địa chỉ) */
+function moHopThoaiTaiKhoanWeb(tab = 'profile') {
+    if (!currentUser) {
+        hienThongBaoNhayThemGio({ title: 'Yêu cầu đăng nhập', message: 'Vui lòng đăng nhập tài khoản thành viên để quản lý hồ sơ, đổi mật khẩu và sổ địa chỉ!', isError: true });
+        moHopThoaiDangNhapWeb('login');
+        return;
+    }
+    document.getElementById('webAccAlert').innerHTML = '';
+    document.getElementById('webProfUsername').value = currentUser.username || '';
+    document.getElementById('webProfFullName').value = currentUser.full_name || '';
+    document.getElementById('webProfPhone').value = currentUser.phone || '';
+    document.getElementById('webProfEmail').value = currentUser.email || '';
+    document.getElementById('webProfTaxCode').value = currentUser.tax_code || '';
+
+    document.getElementById('webAddrName').value = currentUser.full_name || '';
+    document.getElementById('webAddrPhone').value = currentUser.phone || '';
+    hienThiSoDiaChiTaiKhoanWeb();
+    chuyenTabTaiKhoanWeb(tab);
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalWebAccount')).show();
+}
+
+/** [CHỨC NĂNG] Chuyển tab trong Modal Tài khoản khách hàng */
+function chuyenTabTaiKhoanWeb(tab) {
+    document.getElementById('webAccAlert').innerHTML = '';
+    const tabs = [
+        { k: 'profile', btn: 'btnAccTabProfile', pane: 'webAccPaneProfile' },
+        { k: 'password', btn: 'btnAccTabPassword', pane: 'webAccPanePassword' },
+        { k: 'address', btn: 'btnAccTabAddress', pane: 'webAccPaneAddress' }
+    ];
+    tabs.forEach(t => {
+        const b = document.getElementById(t.btn);
+        const p = document.getElementById(t.pane);
+        const act = t.k === tab;
+        if (b) {
+            b.classList.toggle('btn-success', act);
+            b.classList.toggle('btn-outline-secondary', !act);
+        }
+        if (p) p.style.display = act ? 'block' : 'none';
+    });
+    if (tab === 'address') hienThiSoDiaChiTaiKhoanWeb();
+}
+
+/** [CHỨC NĂNG] Lưu thông tin cá nhân & MST VAT riêng (SQL: PUT /api/app/profile/:id) */
+async function luuHoSoTaiKhoanWeb(e) {
+    e.preventDefault();
+    if (!currentUser) return;
+    const payload = {
+        full_name: document.getElementById('webProfFullName').value.trim(),
+        phone: document.getElementById('webProfPhone').value.trim(),
+        email: document.getElementById('webProfEmail').value.trim(),
+        tax_code: document.getElementById('webProfTaxCode').value.trim()
+    };
+    const res = await fetch(`/api/app/profile/${currentUser.user_id}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    });
+    const d = await res.json();
+    const box = document.getElementById('webAccAlert');
+    if (d.success) {
+        currentUser = { ...currentUser, ...payload, ...(d.data || {}) };
+        sessionStorage.setItem('webCustomerSession', JSON.stringify(currentUser));
+        hienThiThanhTaiKhoanWeb();
+        box.innerHTML = `<div class="alert alert-success py-2 small fw-semibold"><i class="fa-solid fa-circle-check me-1"></i>${d.message}</div>`;
+        hienThongBaoNhayThemGio({ title: '✓ Cập nhật hồ sơ thành công!', message: `Họ tên: ${currentUser.full_name} • MST: ${currentUser.tax_code || 'Chưa khai báo'}`, durationMs: 3200 });
+    } else {
+        box.innerHTML = `<div class="alert alert-danger py-2 small">${d.message}</div>`;
+    }
+}
+
+/** [CHỨC NĂNG] Đổi mật khẩu tài khoản khách hàng (SQL: PUT /api/app/change-password/:id) */
+async function doiMatKhauTaiKhoanWeb(e) {
+    e.preventDefault();
+    if (!currentUser) return;
+    const old_password = document.getElementById('webOldPass').value;
+    const new_password = document.getElementById('webNewPass').value;
+    const confirm_password = document.getElementById('webConfirmPass').value;
+    const box = document.getElementById('webAccAlert');
+    if (new_password !== confirm_password) {
+        box.innerHTML = `<div class="alert alert-danger py-2 small">Mật khẩu nhập lại không khớp!</div>`;
+        return;
+    }
+    const res = await fetch(`/api/app/change-password/${currentUser.user_id}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ old_password, new_password })
+    });
+    const d = await res.json();
+    if (d.success) {
+        document.getElementById('formWebPassword').reset();
+        box.innerHTML = `<div class="alert alert-success py-2 small fw-semibold"><i class="fa-solid fa-circle-check me-1"></i>${d.message}</div>`;
+        hienThongBaoNhayThemGio({ title: '🔒 Đổi mật khẩu thành công!', message: d.message, durationMs: 3200 });
+    } else {
+        box.innerHTML = `<div class="alert alert-danger py-2 small">${d.message}</div>`;
+    }
+}
+
+/** [CHỨC NĂNG] Hiển thị Sổ địa chỉ giao hàng của thành viên từ SQLite */
+function hienThiSoDiaChiTaiKhoanWeb() {
+    const box = document.getElementById('webAccountAddrList');
+    if (!box) return;
+    if (!cachedAddresses || cachedAddresses.length === 0) {
+        box.innerHTML = `<div class="text-center text-muted py-3 small border rounded-3 bg-light">Chưa có địa chỉ giao hàng nào được lưu. Thêm ngay bên dưới!</div>`;
+        return;
+    }
+    box.innerHTML = cachedAddresses.map(a => `
+        <div class="d-flex justify-content-between align-items-start gap-2 p-3 mb-2 border rounded-3 bg-white">
+            <div>
+                <div class="fw-bold small text-dark">
+                    <span class="badge bg-success-subtle text-success me-1">${a.label || 'Địa chỉ'}</span>
+                    ${a.recipient_name} • <span class="text-primary">${a.phone}</span>
+                </div>
+                <div class="small text-secondary mt-1"><i class="fa-solid fa-location-dot text-danger me-1"></i>${a.shipping_address}</div>
+            </div>
+            <button type="button" class="btn btn-outline-danger btn-sm rounded-pill px-2 py-0" onclick="xoaDiaChiWeb(${a.address_id})">
+                <i class="fa-solid fa-trash"></i>
+            </button>
+        </div>`).join('');
+}
+
+/** [CHỨC NĂNG] Thêm địa chỉ giao hàng mới vào SQLite (POST /api/app/address) */
+async function themDiaChiMoiWeb(e) {
+    e.preventDefault();
+    if (!currentUser) return;
+    const res = await fetch('/api/app/address', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            user_id: currentUser.user_id,
+            label: document.getElementById('webAddrLabel').value.trim() || 'Nhà riêng',
+            recipient_name: document.getElementById('webAddrName').value.trim(),
+            phone: document.getElementById('webAddrPhone').value.trim(),
+            shipping_address: document.getElementById('webAddrText').value.trim()
+        })
+    });
+    const d = await res.json();
+    const box = document.getElementById('webAccAlert');
+    if (d.success) {
+        document.getElementById('webAddrText').value = '';
+        await taiDuLieuCuaHangWeb();
+        hienThiSoDiaChiTaiKhoanWeb();
+        box.innerHTML = `<div class="alert alert-success py-2 small fw-semibold">${d.message}</div>`;
+    } else {
+        box.innerHTML = `<div class="alert alert-danger py-2 small">${d.message}</div>`;
+    }
+}
+
+/** [CHỨC NĂNG] Xóa địa chỉ giao hàng (DELETE /api/app/address/:id) */
+async function xoaDiaChiWeb(addressId) {
+    if (!currentUser || !confirm('Xóa địa chỉ giao hàng này?')) return;
+    const res = await fetch(`/api/app/address/${addressId}?userId=${currentUser.user_id}`, { method: 'DELETE' });
+    const d = await res.json();
+    if (d.success) {
+        await taiDuLieuCuaHangWeb();
+        hienThiSoDiaChiTaiKhoanWeb();
+        hienThongBaoNhayThemGio({ title: 'Đã xóa địa chỉ', message: d.message, durationMs: 2500 });
+    }
+}
+
 kiemTraPhienDangNhapKhach();
+capNhatBadgeYeuThichWeb();
 taiDuLieuCuaHangWeb();
 setInterval(taiDuLieuCuaHangWeb, 5000);
