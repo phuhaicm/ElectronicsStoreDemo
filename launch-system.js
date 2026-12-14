@@ -32,18 +32,18 @@ async function main() {
     const isRunning = await checkServerRunning();
     if (!isRunning) {
         console.log('🚀 Đang khởi động Backend Server 3 Lớp (DAL - BLL - API) tại cổng 3000...');
-        const app = require('./server.js');
-        if (app && typeof app.listen === 'function') {
-            app.listen(3000, () => {
+        await new Promise((resolve, reject) => {
+            const server = require('./server.js').listen(3000, () => {
                 console.log('========================================================================');
                 console.log('🛒 WEB MUA HÀNG KHÁCH HÀNG:           http://localhost:3000/');
                 console.log('🖥️  WEB ADMIN QUẢN TRỊ:                http://localhost:3000/admin.html');
                 console.log('📱 WEB MOBILE APP KHÁCH HÀNG:         http://localhost:3000/app.html');
                 console.log('💻 NATIVE APP WINDOWS (.EXE):         CustomerDesktopApp/bin/Release/DienMayVietApp.exe');
                 console.log('========================================================================');
+                resolve();
             });
-        }
-        await new Promise(r => setTimeout(r, 1200));
+            server.once('error', reject);
+        });
     } else {
         console.log('✓ Backend Server đã đang chạy tại http://localhost:3000');
     }
@@ -77,4 +77,7 @@ async function main() {
     }
 }
 
-main();
+main().catch(err => {
+    console.error('Không thể khởi động hệ thống:', err.message);
+    process.exitCode = 1;
+});

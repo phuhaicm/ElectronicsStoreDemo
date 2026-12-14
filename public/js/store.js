@@ -1534,7 +1534,7 @@ function hienThiChiTietHoaDonBenPhaiWeb(o) {
     if (!panel) return;
     if (!o) {
         panel.innerHTML = `
-        <div class="px-3 py-2 text-white d-flex justify-content-between align-items-center flex-shrink-0" style="background:#065f46;">
+        <div class="order-detail-heading px-3 py-2 text-white d-flex justify-content-between align-items-center flex-shrink-0">
             <span class="fw-bold small">CHI TIẾT HÓA ĐƠN</span>
             <span class="small text-white-50">Trống</span>
         </div>
@@ -1560,9 +1560,9 @@ function hienThiChiTietHoaDonBenPhaiWeb(o) {
     const promoTag = o.promo_code ? ` (${o.promo_code})` : '';
 
     panel.innerHTML = `
-    <div class="px-3 py-2 text-white d-flex justify-content-between align-items-center flex-shrink-0" style="background:#065f46;">
+    <div class="order-detail-heading px-3 py-2 text-white d-flex justify-content-between align-items-center flex-shrink-0">
         <span class="fw-bold small">CHI TIẾT HÓA ĐƠN</span>
-        <span class="fw-bold font-monospace small" style="color:#86efac;">${o.invoice_code}</span>
+        <span class="fw-bold font-monospace small" style="color:#ffe1e5;">${o.invoice_code}</span>
     </div>
     <div class="p-2 px-3 border-bottom flex-shrink-0" style="background:#f0fdf4;">
         <div class="row g-2 text-center">
