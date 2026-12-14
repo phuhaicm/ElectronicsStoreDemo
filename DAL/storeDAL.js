@@ -671,13 +671,29 @@ class KhoDuLieuSQL {
         return this.chayLenhSQL("DELETE FROM employees WHERE employee_id = ?", [maNV]);
     }
 
-    layDanhSachThongBao(vaiTroNhan, maNguoiDung = 0) {
+    layDanhSachThongBao(vaiTroNhan, maNguoiDung = 0, dsMaDonKhachLe = []) {
         if (vaiTroNhan === 'Admin') {
             return this.layDanhSachSQL("SELECT * FROM notifications WHERE target_role = 'Admin' ORDER BY notif_id DESC LIMIT 30");
         }
+        const uid = Number(maNguoiDung || 0);
+        if (uid > 0) {
+            // Thành viên đã đăng nhập: chỉ xem thông báo của chính mình + thông báo khuyến mãi chung (không lẫn đơn của khách lẻ)
+            return this.layDanhSachSQL(
+                "SELECT * FROM notifications WHERE target_role = 'Customer' AND (user_id = ? OR (user_id = 0 AND COALESCE(order_code, '') = '')) ORDER BY notif_id DESC LIMIT 30",
+                [uid]
+            );
+        }
+        // Khách lẻ chưa đăng nhập / vừa đăng xuất: chỉ xem thông báo chung + thông báo thuộc đúng mã đơn đặt ở phiên/thiết bị hiện tại
+        const dsMa = Array.isArray(dsMaDonKhachLe) ? dsMaDonKhachLe.map(x => String(x || '').trim()).filter(Boolean) : [];
+        if (dsMa.length > 0) {
+            const placeholders = dsMa.map(() => '?').join(',');
+            return this.layDanhSachSQL(
+                `SELECT * FROM notifications WHERE target_role = 'Customer' AND user_id = 0 AND (COALESCE(order_code, '') = '' OR order_code IN (${placeholders})) ORDER BY notif_id DESC LIMIT 30`,
+                dsMa
+            );
+        }
         return this.layDanhSachSQL(
-            "SELECT * FROM notifications WHERE target_role = 'Customer' AND (user_id = ? OR user_id = 0) ORDER BY notif_id DESC LIMIT 30",
-            [maNguoiDung]
+            "SELECT * FROM notifications WHERE target_role = 'Customer' AND user_id = 0 AND COALESCE(order_code, '') = '' ORDER BY notif_id DESC LIMIT 30"
         );
     }
 

@@ -234,7 +234,8 @@ function dangXuatKhachHangWeb() {
 async function taiDuLieuCuaHangWeb() {
     try {
         const uid = currentUser ? currentUser.user_id : 0;
-        const res = await fetch(`/api/app/data/${uid}`);
+        const guestQuery = (!uid && guestOrderCodes.length > 0) ? `?guestCodes=${encodeURIComponent(guestOrderCodes.join(','))}` : '';
+        const res = await fetch(`/api/app/data/${uid}${guestQuery}`);
         const json = await res.json();
         if (!json.success) return;
         const d = json.data;

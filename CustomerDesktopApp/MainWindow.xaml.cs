@@ -366,7 +366,10 @@ namespace DienMayVietApp
             try
             {
                 int uid = _currentUser != null ? _currentUser.user_id : 0;
-                var res = await _http.GetAsync($"/api/app/data/{uid}");
+                string guestQuery = (uid == 0 && _guestInvoiceCodes.Count > 0)
+                    ? "?guestCodes=" + Uri.EscapeDataString(string.Join(",", _guestInvoiceCodes))
+                    : "";
+                var res = await _http.GetAsync($"/api/app/data/{uid}{guestQuery}");
                 if (!res.IsSuccessStatusCode) return;
 
                 string json = await res.Content.ReadAsStringAsync();

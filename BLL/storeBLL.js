@@ -181,7 +181,7 @@ class NghiepVuCuaHang {
         };
     }
 
-    async layDuLieuCuaHangKhachHang(maKH) {
+    async layDuLieuCuaHangKhachHang(maKH, dsMaDonKhachLe = []) {
         const uid = Number(maKH || 0);
         const [products, cart, addresses, campaigns, promotions, promotionDetails, allOrders, notifications, reviews, wishlist, allDetails] = await Promise.all([
             khoSQL.layDanhSachSanPham(),
@@ -191,7 +191,7 @@ class NghiepVuCuaHang {
             khoSQL.layMaKhuyenMaiChoKhachHang(),
             khoSQL.layTatCaChiTietKhuyenMai(),
             khoSQL.layDanhSachHoaDon(),
-            khoSQL.layDanhSachThongBao('Customer', uid),
+            khoSQL.layDanhSachThongBao('Customer', uid, dsMaDonKhachLe),
             khoSQL.layTatCaDanhGia(),
             uid ? khoSQL.layDanhSachYeuThich(uid) : Promise.resolve([]),
             khoSQL.layChiTietTatCaHoaDon()

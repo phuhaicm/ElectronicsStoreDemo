@@ -263,7 +263,8 @@ async function xuLyDangKyKhachApp(e) {
 async function taiDuLieuMobileApp() {
     const uid = currentAppUser ? currentAppUser.user_id : 0;
     try {
-        const res = await fetch('/api/app/data/' + uid);
+        const guestQuery = (!uid && mobGuestOrderCodes.length > 0) ? ('?guestCodes=' + encodeURIComponent(mobGuestOrderCodes.join(','))) : '';
+        const res = await fetch('/api/app/data/' + uid + guestQuery);
         const json = await res.json();
         if (!json.success) return;
         const d = json.data;

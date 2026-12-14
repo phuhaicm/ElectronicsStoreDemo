@@ -172,7 +172,10 @@ class DieuKhienCuaHang {
 
     // 3. Khách hàng (Web Mua Hàng, Mobile App & App Desktop WPF)
     async layDuLieuKhachHang(req, res) {
-        try { res.json({ success: true, data: await nghiepVu.layDuLieuCuaHangKhachHang(req.params.userId || 0) }); }
+        try {
+            const guestCodes = String(req.query.guestCodes || '').split(',').map(s => s.trim()).filter(Boolean);
+            res.json({ success: true, data: await nghiepVu.layDuLieuCuaHangKhachHang(req.params.userId || 0, guestCodes) });
+        }
         catch (e) { res.status(400).json({ success: false, message: e.message }); }
     }
 
