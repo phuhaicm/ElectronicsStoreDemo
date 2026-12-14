@@ -31,7 +31,7 @@ namespace DienMayVietApp
                 TxtAuthHeader.Text = "Chào mừng bạn trở lại!";
                 PanelLogin.Visibility = Visibility.Visible;
                 PanelRegister.Visibility = Visibility.Collapsed;
-                BtnTabLogin.Background = new SolidColorBrush(Color.FromRgb(22, 163, 74));
+                BtnTabLogin.Background = new SolidColorBrush(Color.FromRgb(167, 25, 43));
                 BtnTabLogin.Foreground = Brushes.White;
                 BtnTabRegister.Background = Brushes.Transparent;
                 BtnTabRegister.Foreground = new SolidColorBrush(Color.FromRgb(71, 85, 105));
@@ -41,7 +41,7 @@ namespace DienMayVietApp
                 TxtAuthHeader.Text = "Tạo tài khoản mua sắm mới";
                 PanelLogin.Visibility = Visibility.Collapsed;
                 PanelRegister.Visibility = Visibility.Visible;
-                BtnTabRegister.Background = new SolidColorBrush(Color.FromRgb(22, 163, 74));
+                BtnTabRegister.Background = new SolidColorBrush(Color.FromRgb(167, 25, 43));
                 BtnTabRegister.Foreground = Brushes.White;
                 BtnTabLogin.Background = Brushes.Transparent;
                 BtnTabLogin.Foreground = new SolidColorBrush(Color.FromRgb(71, 85, 105));

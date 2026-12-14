@@ -22,8 +22,8 @@
             <Border Grid.Column="0" CornerRadius="16,0,0,16" Padding="26,32">
                 <Border.Background>
                     <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                        <GradientStop Color="#064E3B" Offset="0"/>
-                        <GradientStop Color="#16A34A" Offset="1"/>
+                        <GradientStop Color="#791525" Offset="0"/>
+                        <GradientStop Color="#A7192B" Offset="1"/>
                     </LinearGradientBrush>
                 </Border.Background>
                 <Grid>
@@ -33,10 +33,10 @@
                     </Grid.RowDefinitions>
                     <StackPanel Grid.Row="0">
                         <Border Background="White" CornerRadius="10" Width="46" Height="46" HorizontalAlignment="Left" Margin="0,0,0,14">
-                            <TextBlock Text="ĐMV" FontWeight="Bold" FontSize="15" Foreground="#15803D" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <TextBlock Text="ĐMV" FontWeight="Bold" FontSize="15" Foreground="#A7192B" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <TextBlock Text="ĐIỆN MÁY VIỆT" FontSize="21" FontWeight="Bold" Foreground="White" Margin="0,0,0,6"/>
-                        <TextBlock Text="Ứng dụng mua sắm thiết bị công nghệ &amp; điện tử chính hãng hàng đầu." TextWrapping="Wrap" FontSize="12.5" Foreground="#DCFCE7" LineHeight="18" Margin="0,0,0,26"/>
+                        <TextBlock Text="Ứng dụng mua sắm thiết bị công nghệ &amp; điện tử chính hãng hàng đầu." TextWrapping="Wrap" FontSize="12.5" Foreground="#FDE8EA" LineHeight="18" Margin="0,0,0,26"/>
 
                         <StackPanel Margin="0,6,0,0">
                             <TextBlock Text="✓ Hàng chính hãng 100% nguyên seal" Foreground="White" FontSize="12.5" Margin="0,0,0,10"/>
@@ -47,9 +47,9 @@
                         </StackPanel>
                     </StackPanel>
 
-                    <Border Grid.Row="1" Background="#14532D" CornerRadius="10" Padding="12">
+                    <Border Grid.Row="1" Background="#5C101B" CornerRadius="10" Padding="12">
                         <StackPanel>
-                            <TextBlock Text="Hỗ trợ mua hàng miễn phí" Foreground="#86EFAC" FontSize="11" FontWeight="SemiBold"/>
+                            <TextBlock Text="Hỗ trợ mua hàng miễn phí" Foreground="#FECDD3" FontSize="11" FontWeight="SemiBold"/>
                             <TextBlock Text="Hotline: 1800 6868" Foreground="White" FontSize="14" FontWeight="Bold" Margin="0,2,0,0"/>
                         </StackPanel>
                     </Border>
@@ -67,7 +67,7 @@
 
                 <!-- Nút Đóng -->
                 <Grid Grid.Row="0" Margin="0,0,0,10">
-                    <TextBlock x:Name="TxtAuthHeader" Text="Chào mừng bạn trở lại!" FontSize="19" FontWeight="Bold" Foreground="#0F291E" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="TxtAuthHeader" Text="Chào mừng bạn trở lại!" FontSize="19" FontWeight="Bold" Foreground="#262126" VerticalAlignment="Center"/>
                     <Button Content="✕" HorizontalAlignment="Right" Width="30" Height="30" Background="#F1F5F9" Foreground="#475569" BorderThickness="0" Cursor="Hand" FontWeight="Bold" Click="BtnClose_Click">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
@@ -86,7 +86,7 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <Button x:Name="BtnTabLogin" Grid.Column="0" Content="Đăng nhập" Height="34" FontWeight="Bold" FontSize="13" Cursor="Hand" BorderThickness="0" Click="BtnTabLogin_Click" Background="#16A34A" Foreground="White">
+                        <Button x:Name="BtnTabLogin" Grid.Column="0" Content="Đăng nhập" Height="34" FontWeight="Bold" FontSize="13" Cursor="Hand" BorderThickness="0" Click="BtnTabLogin_Click" Background="#A7192B" Foreground="White">
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">
                                     <Border Background="{TemplateBinding Background}" CornerRadius="8">

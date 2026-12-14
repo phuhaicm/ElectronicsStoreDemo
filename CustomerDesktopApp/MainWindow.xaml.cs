@@ -67,13 +67,13 @@ namespace DienMayVietApp
 
         private DispatcherTimer _syncTimer;
 
-        private static readonly Brush GreenBrush = new SolidColorBrush(Color.FromRgb(22, 163, 74));
-        private static readonly Brush GreenDarkBrush = new SolidColorBrush(Color.FromRgb(21, 128, 61));
-        private static readonly Brush MintSoftBrush = new SolidColorBrush(Color.FromRgb(236, 253, 245));
-        private static readonly Brush MintBorderBrush = new SolidColorBrush(Color.FromRgb(209, 231, 218));
-        private static readonly Brush DarkTextBrush = new SolidColorBrush(Color.FromRgb(15, 41, 30));
+        private static readonly Brush GreenBrush = new SolidColorBrush(Color.FromRgb(167, 25, 43));
+        private static readonly Brush GreenDarkBrush = new SolidColorBrush(Color.FromRgb(139, 21, 37));
+        private static readonly Brush MintSoftBrush = new SolidColorBrush(Color.FromRgb(255, 241, 242));
+        private static readonly Brush MintBorderBrush = new SolidColorBrush(Color.FromRgb(232, 223, 225));
+        private static readonly Brush DarkTextBrush = new SolidColorBrush(Color.FromRgb(38, 33, 38));
         private static readonly Brush MutedTextBrush = new SolidColorBrush(Color.FromRgb(100, 116, 139));
-        private static readonly Brush RedAccentBrush = new SolidColorBrush(Color.FromRgb(225, 29, 72));
+        private static readonly Brush RedAccentBrush = new SolidColorBrush(Color.FromRgb(192, 37, 55));
 
         public MainWindow()
         {
@@ -150,15 +150,15 @@ namespace DienMayVietApp
             if (TxtToastTitle != null)
             {
                 TxtToastTitle.Text = isError ? "⚠️ Cảnh báo nghiệp vụ" : (showCartAction ? "🛒 Đã cập nhật Giỏ hàng!" : "🔔 Thông báo Điện Máy Việt");
-                TxtToastTitle.Foreground = new SolidColorBrush(isError ? Color.FromRgb(220, 38, 38) : Color.FromRgb(21, 128, 61));
+                TxtToastTitle.Foreground = new SolidColorBrush(isError ? Color.FromRgb(192, 37, 55) : Color.FromRgb(167, 25, 43));
             }
             TxtToastMessage.Text = message;
             BtnToastGoCart.Visibility = showCartAction && !isError ? Visibility.Visible : Visibility.Collapsed;
 
-            Color baseBorder = isError ? Color.FromRgb(220, 38, 38) : Color.FromRgb(22, 163, 74);
-            Color pulseBorder = isError ? Color.FromRgb(252, 165, 165) : Color.FromRgb(134, 239, 172);
+            Color baseBorder = isError ? Color.FromRgb(220, 38, 38) : Color.FromRgb(167, 25, 43);
+            Color pulseBorder = isError ? Color.FromRgb(252, 165, 165) : Color.FromRgb(226, 165, 173);
             Color baseBg = isError ? Color.FromRgb(254, 242, 242) : Color.FromRgb(255, 255, 255);
-            Color pulseBg = isError ? Color.FromRgb(254, 226, 226) : Color.FromRgb(236, 253, 245);
+            Color pulseBg = isError ? Color.FromRgb(254, 226, 226) : Color.FromRgb(255, 241, 242);
 
             var bgBrush = new SolidColorBrush(baseBg);
             var borderBrush = new SolidColorBrush(baseBorder);
@@ -961,7 +961,7 @@ namespace DienMayVietApp
                 0 => list.OrderByDescending(p => p.sold_count).ThenByDescending(p => p.product_id),
                 2 => list.OrderBy(p => p.price),
                 3 => list.OrderByDescending(p => p.price),
-                4 => list.OrderByDescending(p => p.avg_rating),
+                4 => list.OrderByDescending(p => p.avg_rating ?? 0),
                 _ => list.OrderByDescending(p => p.product_id)
             };
 
@@ -1152,7 +1152,7 @@ namespace DienMayVietApp
 
             body.Children.Add(new TextBlock
             {
-                Text = $"★ {p.avg_rating:0.0} • Đã bán {p.sold_count} • {(inStock ? $"Còn {p.stock_quantity} máy" : "Sắp mở bán")}",
+                Text = $"{(p.avg_rating.HasValue ? $"★ {p.avg_rating.Value:0.0}" : "Chưa đánh giá")} • Đã bán {p.sold_count} • {(inStock ? $"Còn {p.stock_quantity} máy" : "Sắp mở bán")}",
                 FontSize = 11.5,
                 Foreground = inStock ? MutedTextBrush : new SolidColorBrush(Color.FromRgb(217, 119, 6)),
                 Margin = new Thickness(0, 0, 0, 6)
@@ -1243,7 +1243,7 @@ namespace DienMayVietApp
             TxtDetailCategory.Text = p.category;
             TxtDetailSku.Text = $"Mã: #DMV-{p.product_id:D3} • {p.supplier_name}";
             TxtDetailName.Text = p.product_name;
-            TxtDetailRating.Text = $"★ {p.avg_rating:0.0} ({p.review_count} đánh giá)";
+            TxtDetailRating.Text = p.avg_rating.HasValue ? $"★ {p.avg_rating.Value:0.0} ({p.review_count} đánh giá)" : "Chưa có đánh giá";
             TxtDetailSold.Text = $" • Đã bán {p.sold_count}";
             TxtDetailWarranty.Text = $"✓ Bảo hành {p.warranty_months} tháng";
 

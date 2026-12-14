@@ -26,7 +26,7 @@ namespace DienMayVietApp
         public int warranty_months { get; set; } = 12;
         public string image_url { get; set; } = "";
         public string description { get; set; } = "";
-        public double avg_rating { get; set; } = 5.0;
+        public double? avg_rating { get; set; }
         public int review_count { get; set; }
         public int sold_count { get; set; }
         public bool is_wishlisted { get; set; }

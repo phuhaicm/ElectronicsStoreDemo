@@ -3,20 +3,20 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
-        <!-- Bảng màu chủ đạo Điện Máy Việt -->
-        <SolidColorBrush x:Key="BrandGreen" Color="#16A34A"/>
-        <SolidColorBrush x:Key="BrandGreenDark" Color="#15803D"/>
-        <SolidColorBrush x:Key="BrandGreenDeep" Color="#064E3B"/>
-        <SolidColorBrush x:Key="MintBg" Color="#F4F9F6"/>
-        <SolidColorBrush x:Key="MintSoft" Color="#ECFDF5"/>
-        <SolidColorBrush x:Key="MintBorder" Color="#D1E7DA"/>
-        <SolidColorBrush x:Key="TextDark" Color="#0F291E"/>
+        <!-- Bảng màu chủ đạo Điện Máy Việt (Đỏ Đậm đồng bộ Web Admin & Web Mua Hàng) -->
+        <SolidColorBrush x:Key="BrandGreen" Color="#A7192B"/>
+        <SolidColorBrush x:Key="BrandGreenDark" Color="#8B1525"/>
+        <SolidColorBrush x:Key="BrandGreenDeep" Color="#321519"/>
+        <SolidColorBrush x:Key="MintBg" Color="#F3F3F4"/>
+        <SolidColorBrush x:Key="MintSoft" Color="#FFF1F2"/>
+        <SolidColorBrush x:Key="MintBorder" Color="#E8DFE1"/>
+        <SolidColorBrush x:Key="TextDark" Color="#262126"/>
         <SolidColorBrush x:Key="TextMuted" Color="#64748B"/>
-        <SolidColorBrush x:Key="DangerRed" Color="#E11D48"/>
+        <SolidColorBrush x:Key="DangerRed" Color="#C02537"/>
 
         <!-- Style Nút Chính Bo Tròn -->
         <Style x:Key="PrimaryPillButton" TargetType="Button">
-            <Setter Property="Background" Value="#16A34A"/>
+            <Setter Property="Background" Value="#A7192B"/>
             <Setter Property="Foreground" Value="White"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="FontSize" Value="13"/>
@@ -31,7 +31,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="bg" Property="Background" Value="#15803D"/>
+                                <Setter TargetName="bg" Property="Background" Value="#791525"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="bg" Property="Opacity" Value="0.5"/>
@@ -44,7 +44,7 @@
 
         <!-- Style Nút Mua / Thanh Toán Đỏ -->
         <Style x:Key="AccentButton" TargetType="Button" BasedOn="{StaticResource PrimaryPillButton}">
-            <Setter Property="Background" Value="#E11D48"/>
+            <Setter Property="Background" Value="#C02537"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -53,7 +53,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="bg" Property="Background" Value="#BE123C"/>
+                                <Setter TargetName="bg" Property="Background" Value="#8B1525"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="bg" Property="Opacity" Value="0.45"/>
@@ -67,12 +67,12 @@
         <!-- Style Nút Viền Phụ -->
         <Style x:Key="OutlineButton" TargetType="Button">
             <Setter Property="Background" Value="White"/>
-            <Setter Property="Foreground" Value="#15803D"/>
+            <Setter Property="Foreground" Value="#941B2B"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="Padding" Value="14,7"/>
             <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="BorderBrush" Value="#BBF7D0"/>
+            <Setter Property="BorderBrush" Value="#E2A5AD"/>
             <Setter Property="BorderThickness" Value="1.2"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -82,8 +82,8 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="bg" Property="Background" Value="#ECFDF5"/>
-                                <Setter TargetName="bg" Property="BorderBrush" Value="#16A34A"/>
+                                <Setter TargetName="bg" Property="Background" Value="#FFF1F2"/>
+                                <Setter TargetName="bg" Property="BorderBrush" Value="#A7192B"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -106,7 +106,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="border" Property="BorderBrush" Value="#16A34A"/>
+                                <Setter TargetName="border" Property="BorderBrush" Value="#A7192B"/>
                                 <Setter TargetName="border" Property="BorderThickness" Value="1.6"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -130,7 +130,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="border" Property="BorderBrush" Value="#16A34A"/>
+                                <Setter TargetName="border" Property="BorderBrush" Value="#A7192B"/>
                                 <Setter TargetName="border" Property="BorderThickness" Value="1.6"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
