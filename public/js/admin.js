@@ -148,6 +148,30 @@ const tabTitles = {
     'tab-emp': 'Quản Lý Nhân Sự Cửa Hàng'
 };
 
+let adminSnap = {
+    notifs: '',
+    badges: '',
+    stats: '',
+    orders: '',
+    selectedOrder: '',
+    products: '',
+    aux: ''
+};
+
+function dangTuongTacTrongVung(containerId = '') {
+    const active = document.activeElement;
+    if (!active || active === document.body) return false;
+    const isControl = ['INPUT', 'SELECT', 'TEXTAREA'].includes(active.tagName);
+    if (!isControl) return false;
+    if (!containerId) return true;
+    const box = document.getElementById(containerId);
+    return Boolean(box && box.contains(active));
+}
+
+function coModalDangMo() {
+    return Boolean(document.querySelector('.modal.show'));
+}
+
 /** [CHỨC NĂNG] Chuyển đổi qua lại giữa các phân hệ quản trị (Thống kê, Hóa đơn, Sản phẩm, Khuyến mãi...) */
 function chuyenTabQuanTri(tabId, el) {
     document.querySelectorAll('.admin-tab').forEach(t => t.style.display = 'none');
@@ -155,6 +179,13 @@ function chuyenTabQuanTri(tabId, el) {
     document.querySelectorAll('.sidebar-link').forEach(b => b.classList.remove('active'));
     if (el) el.classList.add('active');
     document.getElementById('pageTitle').innerText = tabTitles[tabId] || 'Bảng Điều Khiển';
+    if (daDangNhapAdmin) {
+        if (tabId === 'tab-order') { hienThiBangHoaDon(); hienThiSubFormChiTietHoaDon(); }
+        else if (tabId === 'tab-stat') { hienThiThongKeVaBieuDo4Quy(); }
+        else if (tabId === 'tab-prod') { timKiemSanPham(); }
+        else if (tabId === 'tab-promo') { hienThiChuongTrinhKhuyenMai(); }
+        else if (tabId === 'tab-import') { hienThiBangPhieuNhapKho(); }
+    }
 }
 
 /** [CHỨC NĂNG] Hiển thị hộp thông báo nổi (Toast) góc dưới màn hình khi thao tác thành công/lỗi */
@@ -195,6 +226,7 @@ function hienThiDangNhapAdmin(message = '') {
 
 function hienThiQuanTri(user) {
     daDangNhapAdmin = true;
+    adminSnap = { notifs: '', badges: '', stats: '', orders: '', selectedOrder: '', products: '', aux: '' };
     document.getElementById('loginErr').textContent = '';
     document.getElementById('loginErr').className = '';
     document.getElementById('adminLoginOverlay').style.display = 'none';
@@ -254,7 +286,7 @@ async function dangXuatAdmin() {
 }
 
 /** [CHỨC NĂNG] Gọi API GET /api/admin/data (chạy hàng loạt câu SQL SELECT ... JOIN trong DAL/storeDAL.js) để đồng bộ toàn hệ thống */
-async function taiDuLieuQuanTri(showFeedback = false) {
+async function taiDuLieuQuanTri(showFeedback = false, isBackground = false) {
     if (!daDangNhapAdmin) return;
     try {
         const res = await fetch('/api/admin/data');
@@ -300,14 +332,54 @@ async function taiDuLieuQuanTri(showFeedback = false) {
             selectedImportId = cachedImports[0].receipt_id;
         }
 
-        hienThiDanhSachThongBao();
-        hienThiCanhBaoKhoVaBadge(d);
-        await taiThongKeTuSQL();
-        hienThiThongKeVaBieuDo4Quy();
-        hienThiBangHoaDon();
-        hienThiSubFormChiTietHoaDon();
-        timKiemSanPhamBangSQL();
-        hienThiCacBangDanhMucPhu(d);
+        const snapNotifs = JSON.stringify(cachedAdminNotifs);
+        const snapBadges = JSON.stringify([d.pendingOrdersCount, cachedProducts.length, cachedOrders.length, cachedImports.length]);
+        const snapOrders = JSON.stringify(cachedOrders);
+        const curSelOrder = cachedOrders.find(o => o.order_id === selectedOrderId) || null;
+        const snapSelectedOrder = JSON.stringify(curSelOrder);
+        const snapProducts = JSON.stringify(cachedProducts);
+        const snapAux = JSON.stringify({
+            suppliers: cachedSuppliers,
+            employees: cachedEmployees,
+            imports: cachedImports,
+            campaigns: cachedCampaigns,
+            promotions: cachedPromotions,
+            reviews: d.reviews || [],
+            users: cachedUsers,
+            addresses: cachedAddresses
+        });
+        const snapStats = JSON.stringify([d.totalRevenue, d.totalImportCost, d.processingOrdersCount, cachedOrders.length, cachedImports.length]);
+
+        // Khi tự động đồng bộ nền (isBackground=true): CHỈ cập nhật phần dữ liệu thật sự thay đổi và TUYỆT ĐỐI không reset dropdown/form/scroll người dùng đang thao tác!
+        if (!isBackground || snapNotifs !== adminSnap.notifs) {
+            adminSnap.notifs = snapNotifs;
+            hienThiDanhSachThongBao();
+        }
+        if (!isBackground || snapBadges !== adminSnap.badges) {
+            adminSnap.badges = snapBadges;
+            hienThiCanhBaoKhoVaBadge(d);
+        }
+        if (!isBackground || (snapStats !== adminSnap.stats && !dangTuongTacTrongVung('tab-stat'))) {
+            adminSnap.stats = snapStats;
+            await taiThongKeTuSQL();
+            hienThiThongKeVaBieuDo4Quy();
+        }
+        if (!isBackground || (snapOrders !== adminSnap.orders && !dangTuongTacTrongVung('tab-order'))) {
+            adminSnap.orders = snapOrders;
+            hienThiBangHoaDon();
+        }
+        if (!isBackground || (snapSelectedOrder !== adminSnap.selectedOrder && !dangTuongTacTrongVung('orderRightCornerInspector'))) {
+            adminSnap.selectedOrder = snapSelectedOrder;
+            hienThiSubFormChiTietHoaDon();
+        }
+        if (!isBackground || (snapProducts !== adminSnap.products && !dangTuongTacTrongVung('tab-prod') && !coModalDangMo())) {
+            adminSnap.products = snapProducts;
+            timKiemSanPham();
+        }
+        if (!isBackground || (snapAux !== adminSnap.aux && !dangTuongTacTrongVung() && !coModalDangMo())) {
+            adminSnap.aux = snapAux;
+            hienThiCacBangDanhMucPhu(d, isBackground);
+        }
     } catch (err) {
         console.error("Lỗi nạp dữ liệu Admin:", err);
     }
@@ -341,7 +413,7 @@ function hienThiDanhSachThongBao() {
 }
 
 /** [CHỨC NĂNG] Gọi API đánh dấu đã đọc thông báo (SQL: UPDATE notifications SET is_read = 1 WHERE target_role = 'Admin') */
-async function danhDauDaDocThongBaoAdmin() {
+async function danhDauDaDocThongBao() {
     await fetch('/api/notifications/read', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -697,10 +769,16 @@ function hienThiThongKeVaBieuDo4Quy() {
 
     // Lọc hóa đơn & phiếu nhập trong kỳ (đồng bộ với kết quả SQL từ duLieuThongKeSQL)
     const periodOrders = (cachedOrders || []).filter(o => {
-        if (o.status === 'Đã hủy') return false;
+        if (o.status !== 'Hoàn thành') return false;
         const dt = chuyenChuoiNgayGio(o.created_at);
         return dt && dt >= win.startDate && dt <= win.endDate;
     });
+    const periodProcessingOrders = (cachedOrders || []).filter(o => {
+        if (!['Chờ xác nhận', 'Đã xác nhận', 'Đang giao hàng'].includes(o.status)) return false;
+        const dt = chuyenChuoiNgayGio(o.created_at);
+        return dt && dt >= win.startDate && dt <= win.endDate;
+    });
+    const processingIncome = periodProcessingOrders.reduce((s, o) => s + (Number(o.final_amount) || 0), 0);
     const periodImports = (cachedImports || []).filter(imp => {
         const dt = chuyenChuoiNgayGio(imp.import_date);
         return dt && dt >= win.startDate && dt <= win.endDate;
@@ -777,7 +855,9 @@ function hienThiThongKeVaBieuDo4Quy() {
 
     // Cập nhật 4 thẻ KPI trên đầu
     document.getElementById('stTotalIncome').innerText = vnd(totalIncome);
-    document.getElementById('stIncomeSub').innerText = `Doanh thu thực thu kỳ ${win.shortLabel}`;
+    document.getElementById('stIncomeSub').innerText = periodProcessingOrders.length > 0
+        ? `Doanh thu Hoàn thành (${win.shortLabel}) • +${periodProcessingOrders.length} đơn đang xử lý: ${vnd(processingIncome)}`
+        : `Doanh thu đã Hoàn thành kỳ ${win.shortLabel}`;
     document.getElementById('stTotalExpense').innerText = vnd(totalExpense);
     document.getElementById('stExpenseSub').innerText = `${periodImports.length} phiếu nhập kho kỳ ${win.shortLabel}`;
     const netEl = document.getElementById('stNetCashflow');
@@ -2072,14 +2152,16 @@ async function duyetTatCaDonChoXacNhan() {
     if (pendings.length === 0) {
         return hienThiThongBaoNoi('Thông báo', 'Hiện không có đơn hàng nào đang chờ xác nhận!');
     }
+    let okCount = 0;
     for (const o of pendings) {
-        await fetch('/api/admin/orders/' + o.order_id + '/status', {
+        const res = await fetch('/api/admin/orders/' + o.order_id + '/status', {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ status: 'Đã xác nhận' })
         });
+        if (res.ok) okCount++;
     }
-    hienThiThongBaoNoi('Duyệt hàng loạt thành công!', `Đã xác nhận toàn bộ ${pendings.length} đơn hàng chờ duyệt!`);
+    hienThiThongBaoNoi('Duyệt hàng loạt thành công!', `Đã xác nhận ${okCount}/${pendings.length} đơn hàng chờ duyệt!`);
     taiDuLieuQuanTri(false);
 }
 
@@ -2103,7 +2185,18 @@ function hienThiSubFormChiTietHoaDon() {
         : taoGiaoDienChiTietHoaDon(o);
 
     const panelOrder = document.getElementById('orderRightCornerInspector');
-    if (panelOrder) panelOrder.innerHTML = htmlContent;
+    adminSnap.selectedOrder = JSON.stringify(o || null);
+    if (panelOrder) {
+        const sameOrder = o && panelOrder.dataset.renderedOrderId === String(o.order_id);
+        const prevScrollEl = sameOrder ? panelOrder.querySelector('.order-detail-scroll-body') : null;
+        const prevScrollTop = prevScrollEl ? prevScrollEl.scrollTop : 0;
+        panelOrder.innerHTML = htmlContent;
+        panelOrder.dataset.renderedOrderId = o ? String(o.order_id) : '';
+        if (sameOrder && prevScrollTop > 0) {
+            const newScrollEl = panelOrder.querySelector('.order-detail-scroll-body');
+            if (newScrollEl) newScrollEl.scrollTop = prevScrollTop;
+        }
+    }
 }
 
 /** [CHỨC NĂNG] Dựng HTML chi tiết hóa đơn với Flow 3 bước (1. Tổng ban đầu -> 2. Trừ Voucher -> 3. Thực phải trả) & danh sách sản phẩm */
@@ -2151,7 +2244,7 @@ function taoGiaoDienChiTietHoaDon(o) {
 </div>
     </div>
 
-    <div class="p-3" style="overflow-y:auto; max-height:calc(100vh - 230px);">
+    <div class="p-3 order-detail-scroll-body" style="overflow-y:auto; max-height:calc(100vh - 230px);">
 <!-- ĐẦU SUBFORM: FLOW 3 BƯỚC RÕ RÀNG (1. TỔNG TIỀN BAN ĐẦU -> 2. TRỪ VOUCHER -> 3. THỰC PHẢI TRẢ) -->
 <div class="d-flex justify-content-between align-items-center mb-2">
     <div class="small fw-bold text-dark">Tóm tắt thanh toán hóa đơn</div>
@@ -2367,7 +2460,7 @@ function chonCheDoGhepLocSanPham(mode) {
     prodFilterLogic = mode === 'OR' ? 'OR' : 'AND';
     document.getElementById('btnProdLogicAnd')?.classList.toggle('active', prodFilterLogic === 'AND');
     document.getElementById('btnProdLogicOr')?.classList.toggle('active', prodFilterLogic === 'OR');
-    timKiemSanPhamBangSQL();
+    timKiemSanPham();
 }
 
 /** [CHỨC NĂNG] Chọn/bỏ chọn nhiều Danh mục sản phẩm trên trang Admin (SQL OR) */
@@ -2379,7 +2472,7 @@ function batTatDanhMucLocAdmin(el, cat) {
         selectedAdminProdCats.add(cat);
         el?.classList.add('active');
     }
-    timKiemSanPhamBangSQL();
+    timKiemSanPham();
 }
 
 /**
@@ -2388,7 +2481,7 @@ function batTatDanhMucLocAdmin(el, cat) {
  * LUỒNG 3 LỚP: admin.js -> GET /api/admin/search/sql?entity=products&... -> DAL/storeDAL.js
  * =========================================================================
  */
-async function timKiemSanPhamBangSQL() {
+async function timKiemSanPham() {
     const q = (document.getElementById('txtAdvSearch')?.value || '').trim();
     const pricePreset = document.getElementById('prodFilterPricePreset')?.value || '';
     const minStock = document.getElementById('prodFilterMinStock')?.value || '';
@@ -2461,7 +2554,7 @@ function xoaTimKiemSanPham() {
     document.getElementById('btnProdLogicAnd')?.classList.add('active');
     document.getElementById('btnProdLogicOr')?.classList.remove('active');
     document.querySelectorAll('#prodAdminCatPills .adv-pill-check').forEach(p => p.classList.remove('active'));
-    timKiemSanPhamBangSQL();
+    timKiemSanPham();
 }
 
 /** [CHỨC NĂNG] Hiển thị bảng danh mục thiết bị từ bảng SQL products */
@@ -2663,6 +2756,12 @@ function napVoucherDangChonVaoForm() {
     document.getElementById('prTargetCat').value = pr.target_category || '';
     document.getElementById('prTargetProd').value = String(pr.target_product_id || 0);
     document.getElementById('prDesc').value = pr.description || '';
+    const ulEl = document.getElementById('prUsageLimit');
+    const mdEl = document.getElementById('prMaxDiscount');
+    const puEl = document.getElementById('prPerUserLimit');
+    if (ulEl) ulEl.value = pr.usage_limit || 0;
+    if (mdEl) mdEl.value = pr.max_discount_amount || 0;
+    if (puEl) puEl.value = pr.per_user_limit || 0;
     document.getElementById('lblPromoFormHeading').innerText = `Chỉnh Sửa Mã Khuyến Mãi: ${pr.promo_code}`;
     anHienODieuKienKhuyenMai();
     const modalEl = document.getElementById('promoFormModal');
@@ -2818,7 +2917,8 @@ ${list.length === 0
                     <div class="d-flex align-items-center gap-2">
                         <span class="fw-bold font-monospace text-success small">${pr.promo_code}</span>
                         <span class="badge bg-danger-subtle text-danger border border-danger" style="font-size:0.66rem;">-${pr.discount_percent}%</span>
-                        <span class="text-muted" style="font-size:0.68rem;">(${pr.used_order_count || 0} đơn)</span>
+                        ${Number(pr.max_discount_amount) > 0 ? `<span class="badge bg-warning-subtle text-warning-emphasis border border-warning" style="font-size:0.64rem;">Tối đa ${vnd(pr.max_discount_amount)}</span>` : ''}
+                        <span class="text-muted" style="font-size:0.68rem;">(${pr.used_order_count || 0}${Number(pr.usage_limit) > 0 ? '/' + pr.usage_limit : ''} lượt${Number(pr.per_user_limit) > 0 ? ` • ${pr.per_user_limit}/khách` : ''})</span>
                     </div>
                     <div class="text-secondary text-truncate" style="font-size:0.71rem;">${pr.description}</div>
                 </div>
@@ -3113,7 +3213,7 @@ async function timKiemKhachHang() {
             if (!addrByUser[a.user_id]) addrByUser[a.user_id] = [];
             addrByUser[a.user_id].push(a.shipping_address);
         });
-        (cachedOrders || []).filter(o => o.status !== 'Đã hủy').forEach(o => {
+        (cachedOrders || []).filter(o => o.status === 'Hoàn thành').forEach(o => {
             const uid = Number(o.user_id) || 0;
             if (!uid) return;
             if (!orderStatsByUser[uid]) orderStatsByUser[uid] = { count: 0, spent: 0 };
@@ -3162,7 +3262,7 @@ async function timKiemKhachHang() {
 <small class="text-muted">${u.orderCount} đơn hàng</small>
     </td>
     <td class="text-end">
-${u.user_id !== 1 ? `<button class="btn btn-outline-danger btn-sm rounded-pill py-0 px-2" title="Xóa tài khoản (chặn nếu đã có HĐ)" onclick="xoaTaiKhoanKhachHang(${u.user_id})"><i class="fa-solid fa-trash"></i></button>` : '<span class="small text-muted">Gốc</span>'}
+${u.user_id !== 1 ? `<button class="btn btn-outline-danger btn-sm rounded-pill py-0 px-2" title="Xóa tài khoản (chặn nếu đã có HĐ)" onclick="xoaTaiKhoan(${u.user_id})"><i class="fa-solid fa-trash"></i></button>` : '<span class="small text-muted">Gốc</span>'}
     </td>
 </tr>`).join('');
 }
@@ -3208,22 +3308,55 @@ async function timKiemNhanVien() {
 }
 
 /** [CHỨC NĂNG] Hiển thị đồng bộ các bảng Khách hàng, Nhân viên, Nhà cung cấp, Địa chỉ, Đánh giá từ SQLite */
-function hienThiCacBangDanhMucPhu(d) {
+function hienThiCacBangDanhMucPhu(d, isBackground = false) {
     const suppOpts = d.suppliers.map(s => `<option value="${s.supplier_name}">${s.supplier_name}</option>`).join('');
-    document.getElementById('pSupp').innerHTML = suppOpts;
-    document.getElementById('editProdSupp').innerHTML = suppOpts;
+    const pSuppEl = document.getElementById('pSupp');
+    if (pSuppEl && document.activeElement !== pSuppEl) {
+        const prevPSupp = pSuppEl.value;
+        pSuppEl.innerHTML = suppOpts;
+        if (prevPSupp && d.suppliers.some(s => s.supplier_name === prevPSupp)) pSuppEl.value = prevPSupp;
+    }
+    const editSuppEl = document.getElementById('editProdSupp');
+    if (editSuppEl && document.activeElement !== editSuppEl) {
+        const prevESupp = editSuppEl.value;
+        editSuppEl.innerHTML = suppOpts;
+        if (prevESupp && d.suppliers.some(s => s.supplier_name === prevESupp)) editSuppEl.value = prevESupp;
+    }
 
     const impEmpEl = document.getElementById('impEmpId');
     if (impEmpEl && document.activeElement !== impEmpEl) {
+        const prevEmp = impEmpEl.value;
         impEmpEl.innerHTML = (d.employees || []).map(e =>
-            `<option value="${e.employee_id}" ${e.employee_id === 4 ? 'selected' : ''}>${e.full_name} (${e.position})</option>`
+            `<option value="${e.employee_id}">${e.full_name} (${e.position})</option>`
         ).join('');
+        if (prevEmp && (d.employees || []).some(e => String(e.employee_id) === String(prevEmp))) {
+            impEmpEl.value = prevEmp;
+        } else if ((d.employees || []).some(e => e.employee_id === 4)) {
+            impEmpEl.value = '4';
+        }
     }
 
-    document.getElementById('impProdId').innerHTML = d.products.map(p =>
-        `<option value="${p.product_id}">#${p.product_id} - ${p.product_name} (Tồn: ${p.stock_quantity} | Giá: ${p.price > 0 ? vnd(p.price) : 'Chưa có giá'})</option>`
-    ).join('');
-    khiChonSanPhamNhapKho();
+    const impProdEl = document.getElementById('impProdId');
+    if (impProdEl && document.activeElement !== impProdEl) {
+        const prevProd = impProdEl.value;
+        const sortedForImport = [...(d.products || [])].sort((a, b) => {
+            const aNeed = (Number(a.stock_quantity) === 0 || Number(a.price) === 0) ? 0 : 1;
+            const bNeed = (Number(b.stock_quantity) === 0 || Number(b.price) === 0) ? 0 : 1;
+            if (aNeed !== bNeed) return aNeed - bNeed;
+            return b.product_id - a.product_id;
+        });
+        impProdEl.innerHTML = sortedForImport.map(p =>
+            `<option value="${p.product_id}">#${p.product_id} - ${p.product_name} (Tồn: ${p.stock_quantity} | Giá: ${p.price > 0 ? vnd(p.price) : 'Chưa có giá'})</option>`
+        ).join('');
+        if (prevProd && sortedForImport.some(p => String(p.product_id) === String(prevProd))) {
+            impProdEl.value = prevProd;
+        }
+    }
+    // Khi tự động làm mới nền mỗi 4 giây: chỉ cập nhật dòng thông tin tồn kho, TUYỆT ĐỐI không ghi đè giá/số lượng Admin đang nhập!
+    const formImportEl = document.getElementById('formImport');
+    const dangNhapFormKho = formImportEl && formImportEl.contains(document.activeElement);
+    const daCoGiaDangNhap = Boolean(document.getElementById('impPrice')?.value || document.getElementById('impSellPrice')?.value);
+    khiChonSanPhamNhapKho(isBackground || dangNhapFormKho || daCoGiaDangNhap);
 
     hienThiBangPhieuNhapKho();
 
@@ -3269,7 +3402,7 @@ function hienThiCacBangDanhMucPhu(d) {
 <td>${a.phone}</td>
 <td title="${a.shipping_address}">${a.shipping_address}</td>
 <td class="text-end">
-    <button class="btn btn-outline-danger btn-sm rounded-pill py-0 px-2" onclick="xoaDiaChiGiaoHang(${a.address_id})"><i class="fa-solid fa-trash"></i></button>
+    <button class="btn btn-outline-danger btn-sm rounded-pill py-0 px-2" onclick="xoaDiaChi(${a.address_id})"><i class="fa-solid fa-trash"></i></button>
 </td>
     </tr>`).join('');
 
@@ -3277,7 +3410,7 @@ function hienThiCacBangDanhMucPhu(d) {
 }
 
 /** [CHỨC NĂNG] Tự động điền nhà cung cấp và gợi ý giá bán khi chọn thiết bị nhập kho */
-function khiChonSanPhamNhapKho() {
+function khiChonSanPhamNhapKho(chiCapNhatThongTin = false) {
     const pid = Number(document.getElementById('impProdId').value);
     const prod = cachedProducts.find(x => x.product_id === pid);
     if (!prod) return;
@@ -3285,6 +3418,7 @@ function khiChonSanPhamNhapKho() {
     <div><b>Thiết bị:</b> ${prod.product_name} (${prod.supplier_name})</div>
     <div><b>Tồn kho hiện tại:</b> ${prod.stock_quantity} máy | <b>Giá bán:</b> <span class="text-danger fw-bold">${prod.price > 0 ? vnd(prod.price) : '0 ₫ (Chưa định giá)'}</span></div>
 `;
+    if (chiCapNhatThongTin) return;
     if (prod.price > 0) {
         document.getElementById('impSellPrice').value = prod.price;
         document.getElementById('impPrice').value = Math.round(prod.price * 0.82);
@@ -3292,6 +3426,75 @@ function khiChonSanPhamNhapKho() {
         document.getElementById('impPrice').value = '';
         document.getElementById('impSellPrice').value = '';
     }
+}
+
+let importDraftItems = [];
+
+/** [CHỨC NĂNG] Thêm 1 thiết bị vào danh sách tạm để lập 1 Phiếu nhập kho gồm nhiều sản phẩm */
+function themDongVaoPhieuNhap() {
+    const pid = Number(document.getElementById('impProdId')?.value || 0);
+    const qty = Number(document.getElementById('impQty')?.value || 0);
+    const importPrice = Number(document.getElementById('impPrice')?.value || 0);
+    const sellingPrice = Number(document.getElementById('impSellPrice')?.value || 0);
+    const prod = cachedProducts.find(x => x.product_id === pid);
+    if (!prod) return thongBaoHeThong('Vui lòng chọn thiết bị nhập kho!', true);
+    if (!Number.isInteger(qty) || qty <= 0) return thongBaoHeThong('Số lượng nhập phải là số nguyên lớn hơn 0!', true);
+    if (importPrice <= 0) return thongBaoHeThong('Đơn giá nhập phải lớn hơn 0 VNĐ!', true);
+    if (sellingPrice <= importPrice) return thongBaoHeThong('Giá bán mới phải lớn hơn giá vốn nhập!', true);
+
+    const existing = importDraftItems.find(x => x.product_id === pid);
+    if (existing) {
+        existing.quantity += qty;
+        existing.import_price = importPrice;
+        existing.selling_price = sellingPrice;
+    } else {
+        importDraftItems.push({
+            product_id: pid,
+            product_name: prod.product_name,
+            quantity: qty,
+            import_price: importPrice,
+            selling_price: sellingPrice
+        });
+    }
+    hienThiDanhSachTamPhieuNhap();
+    thongBaoHeThong(`Đã thêm "${prod.product_name}" (x${qty}) vào phiếu nhập hiện tại!`);
+}
+
+function xoaDongPhieuNhap(idx) {
+    importDraftItems.splice(idx, 1);
+    hienThiDanhSachTamPhieuNhap();
+}
+
+function xoaTatCaDongPhieuNhap() {
+    importDraftItems = [];
+    hienThiDanhSachTamPhieuNhap();
+}
+
+function hienThiDanhSachTamPhieuNhap() {
+    const box = document.getElementById('importDraftBox');
+    const tb = document.getElementById('tbImportDraft');
+    const cnt = document.getElementById('lblImportDraftCount');
+    const tot = document.getElementById('lblImportDraftTotal');
+    if (!box || !tb) return;
+    if (importDraftItems.length === 0) {
+        box.style.display = 'none';
+        tb.innerHTML = '';
+        return;
+    }
+    box.style.display = 'block';
+    if (cnt) cnt.innerText = importDraftItems.length;
+    const sum = importDraftItems.reduce((s, x) => s + (x.quantity * x.import_price), 0);
+    if (tot) tot.innerText = vnd(sum);
+    tb.innerHTML = importDraftItems.map((it, idx) => `
+        <tr>
+            <td class="fw-semibold">${it.product_name}</td>
+            <td class="text-center">+${it.quantity}</td>
+            <td class="text-end">${vnd(it.import_price)}</td>
+            <td class="text-end text-success fw-semibold">${vnd(it.selling_price)}</td>
+            <td class="text-end fw-bold">${vnd(it.quantity * it.import_price)}</td>
+            <td class="text-end"><button type="button" class="btn btn-outline-danger btn-sm py-0 px-1" onclick="xoaDongPhieuNhap(${idx})"><i class="fa-solid fa-xmark"></i></button></td>
+        </tr>
+    `).join('');
 }
 
 /** [CHỨC NĂNG] Tính gợi ý giá bán có biên lợi nhuận (+18%) từ giá nhập kho (ràng buộc Giá bán > Giá nhập) */
@@ -3338,7 +3541,6 @@ document.getElementById('formEditProduct').addEventListener('submit', async (e) 
             category: document.getElementById('editProdCat').value,
             supplier_name: document.getElementById('editProdSupp').value,
             price: document.getElementById('editProdPrice').value,
-            stock_quantity: document.getElementById('editProdStock').value,
             image_url: document.getElementById('editProdImg').value,
             description: document.getElementById('editProdDesc').value
         })
@@ -3388,7 +3590,7 @@ async function xoaNhanVien(id) {
 }
 
 /** [CHỨC NĂNG] Xóa tài khoản khách hàng qua API DELETE /api/admin/users/:id (SQL: DELETE FROM users) */
-async function xoaTaiKhoanKhachHang(id) {
+async function xoaTaiKhoan(id) {
     if (!confirm("Xóa tài khoản người dùng này?")) return;
     const res = await fetch('/api/admin/users/' + id, { method: 'DELETE' });
     const d = await res.json();
@@ -3397,7 +3599,7 @@ async function xoaTaiKhoanKhachHang(id) {
 }
 
 /** [CHỨC NĂNG] Xóa địa chỉ giao hàng qua API DELETE /api/admin/addresses/:id (SQL: DELETE FROM customer_addresses) */
-async function xoaDiaChiGiaoHang(id) {
+async function xoaDiaChi(id) {
     if (!confirm("Xóa địa chỉ này khỏi sổ?")) return;
     const res = await fetch('/api/admin/addresses/' + id, { method: 'DELETE' });
     const d = await res.json();
@@ -3509,20 +3711,28 @@ document.getElementById('formProduct').addEventListener('submit', async (e) => {
 
 document.getElementById('formImport').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const res = await fetch('/api/admin/imports', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+    const employeeId = document.getElementById('impEmpId')?.value || 4;
+    const payload = importDraftItems.length > 0
+        ? { employee_id: employeeId, items: importDraftItems }
+        : {
             product_id: document.getElementById('impProdId').value,
-            employee_id: document.getElementById('impEmpId')?.value || 4,
+            employee_id: employeeId,
             quantity: document.getElementById('impQty').value,
             import_price: document.getElementById('impPrice').value,
             selling_price: document.getElementById('impSellPrice').value
-        })
+        };
+    const res = await fetch('/api/admin/imports', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
     });
     const d = await res.json();
     thongBaoHeThong(d.message, !d.success);
-    if (d.success) taiDuLieuQuanTri();
+    if (d.success) {
+        importDraftItems = [];
+        hienThiDanhSachTamPhieuNhap();
+        taiDuLieuQuanTri();
+    }
 });
 
 document.getElementById('formUser').addEventListener('submit', async (e) => {
@@ -3623,6 +3833,9 @@ document.getElementById('formPromo')?.addEventListener('submit', async (e) => {
                 target_category: targetCat,
                 target_product_id: targetProdId,
                 target_product_name: targetProdName,
+                usage_limit: Number(document.getElementById('prUsageLimit')?.value || 0),
+                max_discount_amount: Number(document.getElementById('prMaxDiscount')?.value || 0),
+                per_user_limit: Number(document.getElementById('prPerUserLimit')?.value || 0),
                 description: document.getElementById('prDesc').value
             })
         });
@@ -3660,4 +3873,4 @@ document.getElementById('formEmp').addEventListener('submit', async (e) => {
 });
 
 kiemTraPhienDangNhapAdmin();
-setInterval(() => taiDuLieuQuanTri(false), 4000);
+setInterval(() => taiDuLieuQuanTri(false, true), 4000);

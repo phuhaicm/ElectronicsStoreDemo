@@ -50,7 +50,7 @@
                         <div class="app-search-wrapper flex-grow-1 mt-0">
                             <i class="fa-solid fa-magnifying-glass app-search-icon"></i>
                             <input type="text" class="app-search-input" id="appSearchInput"
-                                placeholder="Tìm điện thoại, laptop, phụ kiện..." oninput="locSanPhamMobileApp()">
+                                placeholder="Tìm điện thoại, laptop, phụ kiện..." oninput="timKiemSanPham()">
                             <i class="fa-solid fa-circle-xmark app-search-clear" onclick="xoaTimKiemApp()"></i>
                         </div>
                         <button type="button" class="app-adv-toggle-btn" id="btnToggleAppAdv"
@@ -88,17 +88,17 @@
                         <div class="row g-2 mb-2">
                             <div class="col-6">
                                 <label class="small fw-bold text-secondary" style="font-size:0.68rem;">GIÁ TỪ (VNĐ)</label>
-                                <input type="number" class="form-control form-control-sm" id="appMinPrice" placeholder="VD: 5000000" min="0" step="1000000" onchange="locSanPhamMobileApp()">
+                                <input type="number" class="form-control form-control-sm" id="appMinPrice" placeholder="VD: 5000000" min="0" step="1000000" onchange="timKiemSanPham()">
                             </div>
                             <div class="col-6">
                                 <label class="small fw-bold text-secondary" style="font-size:0.68rem;">GIÁ ĐẾN (VNĐ)</label>
-                                <input type="number" class="form-control form-control-sm" id="appMaxPrice" placeholder="VD: 25000000" min="0" step="1000000" onchange="locSanPhamMobileApp()">
+                                <input type="number" class="form-control form-control-sm" id="appMaxPrice" placeholder="VD: 25000000" min="0" step="1000000" onchange="timKiemSanPham()">
                             </div>
                         </div>
                         <div class="row g-2 align-items-end">
                             <div class="col-6">
                                 <label class="small fw-bold text-secondary" style="font-size:0.68rem;">TỒN KHO</label>
-                                <select class="form-select form-select-sm" id="appMinStock" onchange="locSanPhamMobileApp()">
+                                <select class="form-select form-select-sm" id="appMinStock" onchange="timKiemSanPham()">
                                     <option value="">Tất cả</option>
                                     <option value="1">Còn hàng (&gt; 0)</option>
                                     <option value="5">Sẵn nhiều (≥ 5)</option>
@@ -106,7 +106,7 @@
                             </div>
                             <div class="col-6">
                                 <label class="small fw-bold text-secondary" style="font-size:0.68rem;">KẾT HỢP ĐIỀU KIỆN</label>
-                                <select class="form-select form-select-sm" id="appFilterLogic" onchange="locSanPhamMobileApp()">
+                                <select class="form-select form-select-sm" id="appFilterLogic" onchange="timKiemSanPham()">
                                     <option value="AND">Khớp tất cả (VÀ)</option>
                                     <option value="OR">Khớp bất kỳ (HOẶC)</option>
                                 </select>
@@ -156,7 +156,7 @@
                 <div class="d-flex justify-content-between align-items-center px-3 mb-2 pt-1">
                     <span class="fw-bold text-dark small">Thiết bị chính hãng</span>
                     <select class="form-select form-select-sm py-0 px-2 text-secondary" id="appSortSelect"
-                        style="font-size:0.75rem; width:130px;" onchange="locSanPhamMobileApp()">
+                        style="font-size:0.75rem; width:130px;" onchange="timKiemSanPham()">
                         <option value="default">Mới nhất</option>
                         <option value="price_asc">Giá: Thấp &rarr; Cao</option>
                         <option value="price_desc">Giá: Cao &rarr; Thấp</option>
@@ -257,7 +257,7 @@
                                     placeholder="Viết nhận xét sản phẩm...">
                             </div>
                             <button class="btn btn-outline-primary btn-sm w-100 fw-semibold"
-                                onclick="guiDanhGiaSPApp()">Gửi Đánh Giá</button>
+                                onclick="guiDanhGiaSanPham()">Gửi Đánh Giá</button>
                         </div>
                     </div>
                 </div>
@@ -379,7 +379,7 @@
                     </div>
 
                     <button class="btn btn-danger btn-sm w-100 fw-bold py-2 mt-3" id="btnAppCheckoutSubmit"
-                        onclick="xacNhanDatHangApp()">
+                        onclick="datHangThanhToan()">
                         <i class="fa-solid fa-check-circle me-1"></i>Thanh Toán &amp; Tiếp Tục Mua Hàng
                     </button>
                 </div>
@@ -393,7 +393,7 @@
                     <h6 class="fw-bold text-dark mb-0"><i class="fa-solid fa-bell text-primary me-1"></i>Thông Báo Của
                         Bạn</h6>
                     <button class="btn btn-light btn-sm border py-0 px-2" style="font-size:0.74rem;"
-                        onclick="danhDauDaDocThongBaoApp()">
+                        onclick="danhDauDaDocThongBao()">
                         Đánh dấu đã đọc
                     </button>
                 </div>
@@ -528,7 +528,7 @@
                     </div>
 
                     <button class="btn btn-outline-danger btn-sm w-100 fw-semibold py-2 rounded-2"
-                        onclick="dangXuatKhachApp()">
+                        onclick="dangXuatKhachHang()">
                         <i class="fa-solid fa-right-from-bracket me-1"></i>Đăng Xuất Tài Khoản
                     </button>
                 </div>
@@ -585,7 +585,7 @@
 
                 <div id="authAlertBox"></div>
 
-                <form id="formCustomerLogin" onsubmit="xuLyDangNhapKhachApp(event)">
+                <form id="formCustomerLogin" onsubmit="dangNhapKhachHang(event)">
                     <div class="mb-2">
                         <label class="small text-secondary fw-semibold">Tên đăng nhập</label>
                         <input type="text" class="form-control form-control-sm" id="authLoginUser"
@@ -605,7 +605,7 @@
                     </button>
                 </form>
 
-                <form id="formCustomerRegister" style="display:none;" onsubmit="xuLyDangKyKhachApp(event)">
+                <form id="formCustomerRegister" style="display:none;" onsubmit="dangKyKhachHang(event)">
                     <div class="mb-2">
                         <label class="small text-secondary fw-semibold">Họ và tên</label>
                         <input type="text" class="form-control form-control-sm" id="authRegFullName"
@@ -670,7 +670,7 @@
     <!-- Bootstrap JS -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 
-    <script src="/js/app.js?v=20261214"></script>
+    <script src="/js/app.js?v=20261216d"></script>
 </body>
 
 </html>

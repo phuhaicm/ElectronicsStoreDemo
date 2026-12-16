@@ -16,7 +16,7 @@ test('checkout API uses isolated, atomic stock and voucher validation', async t 
         await exec(`
             CREATE TABLE products (product_id INTEGER PRIMARY KEY, product_name TEXT, category TEXT, price REAL, stock_quantity INTEGER, image_url TEXT);
             CREATE TABLE cart_items (cart_id INTEGER PRIMARY KEY, user_id INTEGER, product_id INTEGER, quantity INTEGER);
-            CREATE TABLE users (user_id INTEGER PRIMARY KEY, tax_code TEXT);
+            CREATE TABLE users (user_id INTEGER PRIMARY KEY, username TEXT, password TEXT, full_name TEXT, email TEXT, phone TEXT, address TEXT, tax_code TEXT, role TEXT);
             CREATE TABLE promotion_campaigns (campaign_id INTEGER PRIMARY KEY, campaign_name TEXT, status TEXT, start_date TEXT, end_date TEXT);
             CREATE TABLE promotions (promo_code TEXT PRIMARY KEY, campaign_id INTEGER, discount_percent REAL, description TEXT, min_order_value REAL, min_qty INTEGER, condition_type TEXT, promo_type TEXT, target_category TEXT, target_product_id INTEGER, target_product_name TEXT);
             CREATE TABLE promotion_details (promo_detail_id INTEGER PRIMARY KEY, promo_code TEXT, product_id INTEGER);
@@ -30,12 +30,22 @@ test('checkout API uses isolated, atomic stock and voucher validation', async t 
         server = await new Promise(resolve => {
             const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
         });
-        const checkout = async body => {
+        const checkout = async (body, cookie = '') => {
+            const headers = { 'content-type': 'application/json' };
+            if (cookie) headers.cookie = cookie;
             const res = await fetch(`http://127.0.0.1:${server.address().port}/api/app/checkout`, {
-                method: 'POST', headers: { 'content-type': 'application/json' },
+                method: 'POST', headers,
                 body: JSON.stringify({ customer_name: 'Test', shipping_address: '123 Test Street', ...body })
             });
             return { status: res.status, body: await res.json() };
+        };
+        const loginUser7 = async () => {
+            const res = await fetch(`http://127.0.0.1:${server.address().port}/api/auth/login`, {
+                method: 'POST', headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ username: 'user7', password: 'secret7', required_role: 'Customer' })
+            });
+            assert.equal(res.status, 200);
+            return res.headers.get('set-cookie').split(';')[0];
         };
         const reset = async () => exec(`
             DROP TRIGGER IF EXISTS fail_invoice;
@@ -43,7 +53,7 @@ test('checkout API uses isolated, atomic stock and voucher validation', async t 
             DELETE FROM cart_items; DELETE FROM users; DELETE FROM promotion_details; DELETE FROM promotions;
             DELETE FROM promotion_campaigns; DELETE FROM products;
             INSERT INTO products VALUES (1, 'Phone', 'Phone', 100, 5, ''), (2, 'Laptop', 'Laptop', 200, 5, '');
-            INSERT INTO users VALUES (7, 'TAX7');
+            INSERT INTO users VALUES (7, 'user7', 'secret7', 'User 7', '', '0900000007', '', 'TAX7', 'Customer');
             INSERT INTO promotion_campaigns VALUES (1, 'Active', 'Đang diễn ra', '2000-01-01', '2099-12-31'), (2, 'Inactive', 'Đã kết thúc', '2000-01-01', '2099-12-31'), (3, 'Expired', 'Đang diễn ra', '2000-01-01', '2000-12-31'), (4, 'Future', 'Đang diễn ra', '2099-01-01', '2099-12-31');
         `);
         const guest = (quantity = 1) => ({ guest_items: [{ product_id: 1, quantity }] });
@@ -71,7 +81,8 @@ test('checkout API uses isolated, atomic stock and voucher validation', async t 
             await reset();
             await exec(`INSERT INTO cart_items VALUES (1, 7, 1, 2), (2, 7, 2, 1);
                 CREATE TRIGGER fail_invoice BEFORE INSERT ON invoices BEGIN SELECT RAISE(FAIL, 'injected failure'); END;`);
-            const r = await checkout({ user_id: 7, selected_cart_ids: [1] });
+            const cookie7 = await loginUser7();
+            const r = await checkout({ user_id: 7, selected_cart_ids: [1] }, cookie7);
             assert.equal(r.status, 400);
             assert.equal((await get('SELECT stock_quantity FROM products WHERE product_id = 1')).stock_quantity, 5);
             for (const table of ['orders', 'order_details', 'invoices', 'notifications']) {
@@ -83,7 +94,8 @@ test('checkout API uses isolated, atomic stock and voucher validation', async t 
         await t.test('selected cart checkout keeps unselected items and creates complete order', async () => {
             await reset();
             await exec('INSERT INTO cart_items VALUES (1, 7, 1, 2), (2, 7, 2, 1)');
-            const r = await checkout({ user_id: 7, selected_cart_ids: [1] });
+            const cookie7 = await loginUser7();
+            const r = await checkout({ user_id: 7, selected_cart_ids: [1] }, cookie7);
             assert.equal(r.status, 200);
             assert.equal(r.body.data.finalAmount, 200);
             assert.equal((await get('SELECT stock_quantity FROM products WHERE product_id = 1')).stock_quantity, 3);
@@ -94,13 +106,14 @@ test('checkout API uses isolated, atomic stock and voucher validation', async t 
 
         await t.test('rejects invalid quantities and unpriced cart products', async () => {
             await reset();
+            const cookie7 = await loginUser7();
             for (const quantity of [0, -1, 1.5, 'abc', null]) {
                 assert.equal((await checkout(guest(quantity))).status, 400);
             }
             await exec('INSERT INTO cart_items VALUES (1, 7, 1, -2)');
-            assert.equal((await checkout({ user_id: 7 })).status, 400);
+            assert.equal((await checkout({ user_id: 7 }, cookie7)).status, 400);
             await exec('UPDATE cart_items SET quantity = 1; UPDATE products SET price = 0 WHERE product_id = 1');
-            assert.equal((await checkout({ user_id: 7 })).status, 400);
+            assert.equal((await checkout({ user_id: 7 }, cookie7)).status, 400);
             assert.equal((await get('SELECT stock_quantity FROM products WHERE product_id = 1')).stock_quantity, 5);
         });
 
@@ -177,6 +190,8 @@ test('checkout API uses isolated, atomic stock and voucher validation', async t 
         });
 
         await t.test('profile updates never return the stored password', async () => {
+            await reset();
+            const cookie7 = await loginUser7();
             const dal = require('../DAL/storeDAL');
             const originalUpdate = dal.capNhatHoSoTaiKhoan;
             const originalLookup = dal.layTaiKhoanTheoMa;
@@ -184,7 +199,7 @@ test('checkout API uses isolated, atomic stock and voucher validation', async t 
             dal.layTaiKhoanTheoMa = async () => ({ user_id: 7, full_name: 'Test', password: 'stored-secret' });
             try {
                 const res = await fetch(`http://127.0.0.1:${server.address().port}/api/app/profile/7`, {
-                    method: 'PUT', headers: { 'content-type': 'application/json' },
+                    method: 'PUT', headers: { 'content-type': 'application/json', cookie: cookie7 },
                     body: JSON.stringify({ full_name: 'Test', phone: '0123456789' })
                 });
                 const data = await res.json();

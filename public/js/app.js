@@ -37,10 +37,10 @@ function luuTrangThaiKhachApp() {
 }
 let wishlistIds = JSON.parse(localStorage.getItem('tech_wishlist') || '[]');
 
-window.addEventListener('DOMContentLoaded', () => {
-    kiemTraPhienDangNhapApp();
-    taiDuLieuMobileApp();
-    setInterval(taiDuLieuMobileApp, 4000);
+window.addEventListener('DOMContentLoaded', async () => {
+    await kiemTraPhienDangNhapApp();
+    await taiDuLieuMobileApp(false);
+    setInterval(() => taiDuLieuMobileApp(true), 4000);
 });
 
 /** [CHỨC NĂNG] Hiển thị banner thông báo nhấp nháy trên Mobile App khi thêm giỏ/đặt hàng */
@@ -65,21 +65,19 @@ ${showCartShortcut && !isError ? `<div class="mt-2"><button class="btn btn-warni
 }
 
 // 1. PHÂN QUYỀN & SESSION KHÁCH HÀNG
-/** [CHỨC NĂNG] Kiểm tra phiên đăng nhập khách hàng trên Mobile App */
-function kiemTraPhienDangNhapApp() {
-    const stored = sessionStorage.getItem('customerSession');
-    if (stored) {
-        try {
-            const parsed = JSON.parse(stored);
-            if (parsed && parsed.role === 'Customer') {
-                currentAppUser = parsed;
-            } else {
-                currentAppUser = null;
-            }
-        } catch (e) {
+/** [CHỨC NĂNG] Kiểm tra phiên đăng nhập khách hàng đồng bộ Cookie HttpOnly trên Server */
+async function kiemTraPhienDangNhapApp() {
+    try {
+        const res = await fetch('/api/app/session');
+        const d = await res.json();
+        if (d && d.authenticated && d.user && d.user.role === 'Customer') {
+            currentAppUser = d.user;
+            sessionStorage.setItem('customerSession', JSON.stringify(d.user));
+        } else {
             currentAppUser = null;
+            sessionStorage.removeItem('customerSession');
         }
-    } else {
+    } catch {
         currentAppUser = null;
     }
 
@@ -139,7 +137,8 @@ function hienThiTabTaiKhoanApp() {
 }
 
 /** [CHỨC NĂNG] Đăng xuất tài khoản khách hàng trên Mobile App */
-function dangXuatKhachApp() {
+async function dangXuatKhachHang() {
+    try { await fetch('/api/app/logout', { method: 'POST' }); } catch { /* bỏ qua lỗi mạng khi đăng xuất */ }
     sessionStorage.removeItem('customerSession');
     currentAppUser = null;
     cachedAppCart = [];
@@ -204,7 +203,7 @@ function dienNhanhTaiKhoanDemo() {
 }
 
 /** [CHỨC NĂNG] Gọi API POST /api/auth/login kiểm tra tài khoản trong bảng SQL users */
-async function xuLyDangNhapKhachApp(e) {
+async function dangNhapKhachHang(e) {
     e.preventDefault();
     const u = document.getElementById('authLoginUser').value.trim();
     const p = document.getElementById('authLoginPass').value.trim();
@@ -230,7 +229,7 @@ async function xuLyDangNhapKhachApp(e) {
 }
 
 /** [CHỨC NĂNG] Gọi API POST /api/auth/register thêm khách hàng mới vào bảng SQL users */
-async function xuLyDangKyKhachApp(e) {
+async function dangKyKhachHang(e) {
     e.preventDefault();
     const fullName = document.getElementById('authRegFullName').value.trim();
     const username = document.getElementById('authRegUser').value.trim();
@@ -258,13 +257,27 @@ async function xuLyDangKyKhachApp(e) {
     }
 }
 
+let appSnap = { products: '', promos: '', cart: '', notifs: '', addresses: '', orders: '' };
+
+function dangTuongTacInputApp() {
+    const el = document.activeElement;
+    return Boolean(el && ['INPUT', 'SELECT', 'TEXTAREA'].includes(el.tagName));
+}
+
 // 2. NẠP DỮ LIỆU APP & KIỂM TRA THÔNG BÁO MỚI
 /** [CHỨC NĂNG] Gọi API GET /api/app/data đồng bộ sản phẩm, giỏ hàng, voucher, đơn hàng từ SQLite */
-async function taiDuLieuMobileApp() {
+async function taiDuLieuMobileApp(isBackground = false) {
     const uid = currentAppUser ? currentAppUser.user_id : 0;
     try {
         const guestQuery = (!uid && mobGuestOrderCodes.length > 0) ? ('?guestCodes=' + encodeURIComponent(mobGuestOrderCodes.join(','))) : '';
         const res = await fetch('/api/app/data/' + uid + guestQuery);
+        if (res.status === 401 && currentAppUser) {
+            currentAppUser = null;
+            sessionStorage.removeItem('customerSession');
+            hienThiThanhTaiKhoanApp();
+            hienThiTabTaiKhoanApp();
+            return await taiDuLieuMobileApp(false);
+        }
         const json = await res.json();
         if (!json.success) return;
         const d = json.data;
@@ -345,12 +358,38 @@ async function taiDuLieuMobileApp() {
             bBadge.style.display = 'none';
         }
 
-        hienThiVoucherTrangChuApp();
-        locSanPhamMobileApp();
-        hienThiManHinhGioHangApp();
-        hienThiManHinhThongBaoApp();
-        hienThiSoDiaChiApp();
-        hienThiLichSuDonHangApp();
+        const snapPromos = JSON.stringify({ c: cachedAppCampaigns, p: cachedAppPromotions });
+        const snapProducts = JSON.stringify(cachedAppProducts);
+        const snapCart = JSON.stringify(cachedAppCart);
+        const snapNotifs = JSON.stringify(cachedAppNotifs);
+        const snapAddresses = JSON.stringify(cachedAppAddresses);
+        const snapOrders = JSON.stringify(cachedAppOrders);
+
+        // Khi đồng bộ nền (isBackground=true): CHỈ cập nhật vùng thật sự có dữ liệu mới, tuyệt đối không reset dropdown/form/scroll đang mở!
+        if (!isBackground || snapPromos !== appSnap.promos) {
+            appSnap.promos = snapPromos;
+            hienThiVoucherTrangChuApp();
+        }
+        if (!isBackground || (snapProducts !== appSnap.products && !dangTuongTacInputApp())) {
+            appSnap.products = snapProducts;
+            timKiemSanPham();
+        }
+        if (!isBackground || (snapCart !== appSnap.cart && !dangTuongTacInputApp())) {
+            appSnap.cart = snapCart;
+            hienThiManHinhGioHangApp();
+        }
+        if (!isBackground || snapNotifs !== appSnap.notifs) {
+            appSnap.notifs = snapNotifs;
+            hienThiManHinhThongBaoApp();
+        }
+        if (!isBackground || (snapAddresses !== appSnap.addresses && !dangTuongTacInputApp())) {
+            appSnap.addresses = snapAddresses;
+            hienThiSoDiaChiApp();
+        }
+        if (!isBackground || (snapOrders !== appSnap.orders && !dangTuongTacInputApp())) {
+            appSnap.orders = snapOrders;
+            hienThiLichSuDonHangApp();
+        }
 
     } catch (err) {
         console.error("Lỗi nạp dữ liệu App:", err);
@@ -442,7 +481,7 @@ function chonLocNhanhGiaApp(el, minP, maxP) {
     const mx = document.getElementById('appMaxPrice');
     if (mn) mn.value = minP && Number(minP) > 0 ? minP : '';
     if (mx) mx.value = maxP || '';
-    locSanPhamMobileApp();
+    timKiemSanPham();
 }
 
 /** [CHỨC NĂNG] Bật/tắt lọc sản phẩm sẵn kho >= 5 trên Mobile App */
@@ -451,7 +490,7 @@ function batTatLocSanKhoApp() {
     if (!sel) return;
     sel.value = sel.value === '5' ? '' : '5';
     document.getElementById('chipAppStock5')?.classList.toggle('active', sel.value === '5');
-    locSanPhamMobileApp();
+    timKiemSanPham();
 }
 
 /** [CHỨC NĂNG] Chọn nhanh bộ lọc Điện thoại HOẶC Laptop (SQL OR) trên Mobile App */
@@ -464,7 +503,7 @@ function chonNhanhPhoneLaptopApp() {
         appSelectedCats.add('Laptop');
     }
     dongBoMultiCatApp();
-    locSanPhamMobileApp();
+    timKiemSanPham();
 }
 
 /** [CHỨC NĂNG] Chọn nhanh bộ lọc phổ biến Laptop dưới 30 triệu trên Mobile App */
@@ -475,7 +514,7 @@ function chonNhanhLaptopDuoi30App() {
     if (mx) mx.value = '30000000';
     dongBoMultiCatApp();
     document.getElementById('chipAppLaptop30')?.classList.add('active');
-    locSanPhamMobileApp();
+    timKiemSanPham();
 }
 
 /** [CHỨC NĂNG] Chọn/bỏ chọn nhiều danh mục trong khung lọc nâng cao Mobile App (SQL OR) */
@@ -484,7 +523,7 @@ function batTatDanhMucNhieuApp(el, cat) {
     if (appSelectedCats.has(cat)) appSelectedCats.delete(cat);
     else appSelectedCats.add(cat);
     dongBoMultiCatApp();
-    locSanPhamMobileApp();
+    timKiemSanPham();
 }
 
 /** [CHỨC NĂNG] Đồng bộ trạng thái nút chọn nhiều danh mục Mobile App */
@@ -500,7 +539,7 @@ function dongBoMultiCatApp() {
  * [CHỨC NĂNG] Tìm kiếm & lọc nâng cao sản phẩm trên Mobile App bằng SQL trực tiếp
  * Gọi API GET /api/admin/search/sql?entity=products&... (SQL: SELECT * FROM products WHERE ... AND/OR)
  */
-async function locSanPhamMobileApp() {
+async function timKiemSanPham() {
     const query = (document.getElementById('appSearchInput')?.value || '').trim();
     const minPrice = (document.getElementById('appMinPrice')?.value || '').trim();
     const maxPrice = (document.getElementById('appMaxPrice')?.value || '').trim();
@@ -531,7 +570,7 @@ async function locSanPhamMobileApp() {
                 maxPrice,
                 minStock
             });
-            const res = await fetch(`/api/admin/search/sql?${qs.toString()}`);
+            const res = await fetch(`/api/app/products/search?${qs.toString()}`);
             const json = await res.json();
             if (json && json.success && json.data && json.data.appliedFilters && Array.isArray(json.data.rows)) {
                 const idSet = new Set(json.data.rows.map(x => Number(x.product_id)));
@@ -574,7 +613,7 @@ function chonDanhMucApp(el, cat) {
     appSelectedCats.clear();
     if (cat) appSelectedCats.add(cat);
     dongBoMultiCatApp();
-    locSanPhamMobileApp();
+    timKiemSanPham();
 }
 
 /** [CHỨC NĂNG] Xóa toàn bộ bộ lọc tìm kiếm trên Mobile App */
@@ -586,7 +625,7 @@ function xoaTimKiemApp() {
     document.querySelectorAll('#catRoundContainer .category-node').forEach((c, idx) => c.classList.toggle('active', idx === 0));
     document.querySelectorAll('.chip-container .chip-item').forEach((c, idx) => c.classList.toggle('active', idx === 0));
     dongBoMultiCatApp();
-    locSanPhamMobileApp();
+    timKiemSanPham();
 }
 
 /** [CHỨC NĂNG] Thêm/Bỏ sản phẩm yêu thích qua API POST /api/app/wishlist/toggle (SQL wishlist) */
@@ -596,7 +635,7 @@ function batTatYeuThichApp(e, productId) {
     if (idx > -1) wishlistIds.splice(idx, 1);
     else wishlistIds.push(productId);
     localStorage.setItem('tech_wishlist', JSON.stringify(wishlistIds));
-    locSanPhamMobileApp();
+    timKiemSanPham();
 }
 
 // 4. LƯỚI SẢN PHẨM 2 CỘT
@@ -696,7 +735,7 @@ function hienThiDanhGiaSPApp(productId) {
 }
 
 /** [CHỨC NĂNG] Gửi đánh giá mới vào SQLite qua API POST /api/app/reviews */
-async function guiDanhGiaSPApp() {
+async function guiDanhGiaSanPham() {
     if (!currentDetailProduct) return;
     const comment = document.getElementById('revComment').value.trim();
     const stars = document.getElementById('revStars').value;
@@ -714,11 +753,14 @@ async function guiDanhGiaSPApp() {
         })
     });
     const d = await res.json();
-    if (d.success) {
+    if (res.ok && d.success) {
         document.getElementById('revComment').value = '';
-        await taiDuLieuMobileApp();
+        await taiDuLieuMobileApp(false);
         hienThiDanhGiaSPApp(currentDetailProduct.product_id);
         hienThongBaoNhoApp(d.message, false);
+    } else {
+        hienBannerThongBaoApp('Không thể gửi đánh giá', d.message || 'Vui lòng đăng nhập và mua hoàn thành sản phẩm này trước khi đánh giá.', true);
+        if (res.status === 401) moHopThoaiDangNhapApp('login');
     }
 }
 
@@ -744,7 +786,7 @@ function tangGiamSoLuongApp(delta) {
 async function themGioTuChiTietApp() {
     if (!currentDetailProduct) return;
     const qty = parseInt(document.getElementById('dtQtyInput').value) || 1;
-    await thucHienThemGioApp(currentDetailProduct.product_id, qty, false);
+    await themVaoGioHang(currentDetailProduct.product_id, qty, false);
     dongManHinhChiTietSPApp();
 }
 
@@ -752,7 +794,7 @@ async function themGioTuChiTietApp() {
 async function muaNgayTuChiTietApp() {
     if (!currentDetailProduct) return;
     const qty = parseInt(document.getElementById('dtQtyInput').value) || 1;
-    const ok = await thucHienThemGioApp(currentDetailProduct.product_id, qty, true);
+    const ok = await themVaoGioHang(currentDetailProduct.product_id, qty, true);
     if (ok) {
         dongManHinhChiTietSPApp();
         chuyenTabDieuHuongApp('cart');
@@ -761,11 +803,11 @@ async function muaNgayTuChiTietApp() {
 
 /** [CHỨC NĂNG] Bấm nút "+ Thêm giỏ" nhanh trên thẻ sản phẩm */
 async function themNhanhVaoGioApp(productId) {
-    await thucHienThemGioApp(productId, 1, false);
+    await themVaoGioHang(productId, 1, false);
 }
 
 /** [CHỨC NĂNG] Gọi API POST /api/app/cart lưu vào SQLite cart_items & bật thông báo nhấp nháy */
-async function thucHienThemGioApp(productId, quantity, isExclusiveBuyNow = false) {
+async function themVaoGioHang(productId, quantity, isExclusiveBuyNow = false) {
     const prod = cachedAppProducts.find(p => p.product_id === productId);
     if (!prod || prod.price <= 0 || prod.stock_quantity <= 0) {
         hienBannerThongBaoApp("Chưa thể mua", "Sản phẩm chưa mở bán hoặc đã hết hàng.", true);
@@ -887,19 +929,27 @@ function chonTatCaMonGioApp(checked) {
 }
 
 /** [CHỨC NĂNG] Tính toán điều kiện và số tiền giảm giá Voucher cho các món đã chọn */
-function tinhGiamGiaVoucherApp(pr, selectedItems) {
+function tinhTienGiamVoucher(pr, selectedItems) {
     const subtotal = selectedItems.reduce((sum, item) => sum + (item.price * item.quantity), 0);
     if (!pr) return { ok: true, discount: 0, html: '' };
     const pct = Number(pr.discount_percent) || 0;
     const pType = (pr.promo_type || (Number(pr.min_order_value) > 0 ? 'ORDER_TOTAL' : 'NO_CONDITION')).toUpperCase();
     const minVal = Number(pr.min_order_value) || 0;
     const minQty = Math.max(1, Number(pr.min_qty) || 1);
+    const usageLimit = Number(pr.usage_limit) || 0;
+    const usedCnt = Number(pr.used_order_count) || 0;
+    if (usageLimit > 0 && usedCnt >= usageLimit) {
+        return { ok: false, discount: 0, html: `<i class="fa-solid fa-triangle-exclamation me-1"></i>Mã <b>${pr.promo_code}</b> đã hết lượt sử dụng (${usedCnt}/${usageLimit})!` };
+    }
+    const maxDisc = Number(pr.max_discount_amount) || 0;
+    const capDisc = (raw) => (maxDisc > 0 ? Math.min(raw, maxDisc) : raw);
+    const capNote = maxDisc > 0 ? ` (tối đa ${vnd(maxDisc)})` : '';
     if (subtotal === 0) return { ok: false, discount: 0, html: `Đã chọn <b>${pr.promo_code}</b> (-${pct}%). Tích sản phẩm để tính giảm giá.` };
     if (pType === 'COMBO_QTY') {
         const totalQty = selectedItems.reduce((s, i) => s + Number(i.quantity || 1), 0);
         if (totalQty < minQty) return { ok: false, discount: 0, html: `<i class="fa-solid fa-triangle-exclamation me-1"></i>Mã <b>${pr.promo_code}</b> yêu cầu mua gộp từ <b>${minQty} SP</b> (hiện có ${totalQty} SP)!` };
-        const disc = Math.round(subtotal * pct / 100);
-        return { ok: true, discount: disc, html: `<i class="fa-solid fa-circle-check me-1"></i>Đủ Combo >= ${minQty} sản phẩm: Giảm <b>${vnd(disc)}</b>` };
+        const disc = capDisc(Math.round(subtotal * pct / 100));
+        return { ok: true, discount: disc, html: `<i class="fa-solid fa-circle-check me-1"></i>Đủ Combo >= ${minQty} sản phẩm: Giảm <b>${vnd(disc)}</b>${capNote}` };
     }
     if (pType === 'PRODUCT') {
         const tPid = Number(pr.target_product_id) || 0;
@@ -913,16 +963,16 @@ function tinhGiamGiaVoucherApp(pr, selectedItems) {
         });
         if (matched.length === 0) return { ok: false, discount: 0, html: `<i class="fa-solid fa-triangle-exclamation me-1"></i>Mã <b>${pr.promo_code}</b> chỉ áp dụng cho <b>${pr.target_product_name || pr.target_category || 'SP chỉ định'}</b>!` };
         const elig = matched.reduce((s, i) => s + i.price * i.quantity, 0);
-        const disc = Math.round(elig * pct / 100);
-        return { ok: true, discount: disc, html: `<i class="fa-solid fa-circle-check me-1"></i>Khuyến mãi theo sản phẩm: Giảm <b>${vnd(disc)}</b>` };
+        const disc = capDisc(Math.round(elig * pct / 100));
+        return { ok: true, discount: disc, html: `<i class="fa-solid fa-circle-check me-1"></i>Khuyến mãi theo sản phẩm: Giảm <b>${vnd(disc)}</b>${capNote}` };
     }
     if (pType === 'ORDER_TOTAL' || minVal > 0) {
         if (subtotal < minVal) return { ok: false, discount: 0, html: `<i class="fa-solid fa-triangle-exclamation me-1"></i>Cần chọn thêm <b>${vnd(minVal - subtotal)}</b> (Đơn tối thiểu ${vnd(minVal)})!` };
-        const disc = Math.round(subtotal * pct / 100);
-        return { ok: true, discount: disc, html: `<i class="fa-solid fa-circle-check me-1"></i>Đủ điều kiện tổng đơn >= ${vnd(minVal)}: Giảm <b>${vnd(disc)}</b>` };
+        const disc = capDisc(Math.round(subtotal * pct / 100));
+        return { ok: true, discount: disc, html: `<i class="fa-solid fa-circle-check me-1"></i>Đủ điều kiện tổng đơn >= ${vnd(minVal)}: Giảm <b>${vnd(disc)}</b>${capNote}` };
     }
-    const disc = Math.round(subtotal * pct / 100);
-    return { ok: true, discount: disc, html: `<i class="fa-solid fa-circle-check me-1"></i>Voucher không điều kiện: Giảm ngay <b>${vnd(disc)}</b>` };
+    const disc = capDisc(Math.round(subtotal * pct / 100));
+    return { ok: true, discount: disc, html: `<i class="fa-solid fa-circle-check me-1"></i>Voucher không điều kiện: Giảm ngay <b>${vnd(disc)}</b>${capNote}` };
 }
 
 /** [CHỨC NĂNG] Hiển thị màn hình Giỏ hàng tách đơn & Thanh toán trên Mobile App */
@@ -988,11 +1038,11 @@ function hienThiManHinhGioHangApp() {
     </div>
     <div class="d-flex align-items-center gap-1">
         <div class="input-group input-group-sm" style="width: 96px;">
-            <button class="btn btn-outline-secondary py-0 px-1" onclick="capNhatSoLuongGioApp(${c.cart_id}, ${c.quantity - 1})">-</button>
+            <button class="btn btn-outline-secondary py-0 px-1" onclick="capNhatSoLuongGioHang(${c.cart_id}, ${c.quantity - 1})">-</button>
             <input type="number" min="1" max="${c.stock_quantity}" class="form-control text-center py-0 px-0 fw-bold" style="font-size:0.75rem;" value="${c.quantity}" onchange="datSoLuongTrucTiepGioApp(${c.cart_id}, this.value, this)">
-            <button class="btn btn-outline-secondary py-0 px-1" onclick="capNhatSoLuongGioApp(${c.cart_id}, ${c.quantity + 1})">+</button>
+            <button class="btn btn-outline-secondary py-0 px-1" onclick="capNhatSoLuongGioHang(${c.cart_id}, ${c.quantity + 1})">+</button>
         </div>
-        <button class="btn btn-outline-danger btn-sm py-0 px-2" onclick="xoaMonKhoiGioApp(${c.cart_id})"><i class="fa-solid fa-trash" style="font-size:0.75rem;"></i></button>
+        <button class="btn btn-outline-danger btn-sm py-0 px-2" onclick="xoaMonKhoiGioHang(${c.cart_id})"><i class="fa-solid fa-trash" style="font-size:0.75rem;"></i></button>
     </div>
 </div>`;
     }).join('');
@@ -1022,9 +1072,9 @@ function hienThiVoucherTrongGioApp(selectedItems) {
     const clearBtn = document.getElementById('btnClearAppVoucher');
     if (clearBtn) clearBtn.style.display = selectedVoucherCode ? 'inline-block' : 'none';
     const items = Array.isArray(selectedItems) ? selectedItems : (cachedAppCart || []).filter(item => selectedAppCartIds.has(item.cart_id));
-    const eligCnt = (cachedAppPromotions || []).filter(pr => tinhGiamGiaVoucherApp(pr, items).ok).length;
+    const eligCnt = (cachedAppPromotions || []).filter(pr => tinhTienGiamVoucher(pr, items).ok).length;
     const activePr = selectedVoucherCode ? (cachedAppPromotions || []).find(p => p.promo_code === selectedVoucherCode) : null;
-    const ev = tinhGiamGiaVoucherApp(activePr, items);
+    const ev = tinhTienGiamVoucher(activePr, items);
 
     const barEl = document.getElementById('appSelectedVoucherBar');
     if (barEl) {
@@ -1077,7 +1127,7 @@ function apDungMaNhapTayApp() {
     const found = (cachedAppPromotions || []).find(p => p.promo_code.toUpperCase() === code);
     if (!found) return hienThongBaoNhoApp(`Không tìm thấy mã "${code}"!`, true);
     const items = (cachedAppCart || []).filter(item => selectedAppCartIds.has(item.cart_id));
-    const ev = tinhGiamGiaVoucherApp(found, items);
+    const ev = tinhTienGiamVoucher(found, items);
     if (!ev.ok) return hienThongBaoNhoApp(`Mã ${code} chưa đủ điều kiện áp dụng!`, true);
     khiDoiVoucherApp(found.promo_code);
     hienThiDanhSachVoucherHopChonApp();
@@ -1098,7 +1148,7 @@ function hienThiDanhSachVoucherHopChonApp() {
         if (appVpTypeFilter === 'PRODUCT' && t !== 'PRODUCT') return false;
         if (appVpTypeFilter === 'COMBO' && !['COMBO_QTY', 'NO_CONDITION'].includes(t)) return false;
         return true;
-    }).map(pr => ({ pr, ev: tinhGiamGiaVoucherApp(pr, items) })).sort((a, b) => {
+    }).map(pr => ({ pr, ev: tinhTienGiamVoucher(pr, items) })).sort((a, b) => {
         if (a.ev.ok !== b.ev.ok) return a.ev.ok ? -1 : 1;
         return (b.ev.discount - a.ev.discount) || (Number(b.pr.discount_percent) - Number(a.pr.discount_percent));
     });
@@ -1175,31 +1225,40 @@ async function datSoLuongTrucTiepGioApp(cartId, rawVal, inputEl) {
         hienThongBaoNhoApp(`Kho chỉ còn ${item.stock_quantity} sản phẩm!`, true);
     }
     if (inputEl) inputEl.value = val;
-    if (val !== item.quantity) await capNhatSoLuongGioApp(cartId, val);
+    if (val !== item.quantity) await capNhatSoLuongGioHang(cartId, val);
 }
 
 /** [CHỨC NĂNG] Cập nhật số lượng món hàng trong giỏ (SQL: UPDATE cart_items) */
-async function capNhatSoLuongGioApp(cartId, newQty) {
+async function capNhatSoLuongGioHang(cartId, newQty) {
     if (newQty <= 0) {
-        await xoaMonKhoiGioApp(cartId);
+        await xoaMonKhoiGioHang(cartId);
         return;
     }
     if (cartId < 0) {
         const g = mobGuestCart.find(x => x.cart_id === cartId);
+        const prod = g ? cachedAppProducts.find(p => p.product_id === g.product_id) : null;
+        if (prod && newQty > prod.stock_quantity) {
+            hienThongBaoNhoApp(`Kho chỉ còn ${prod.stock_quantity} sản phẩm!`, true);
+            return;
+        }
         if (g) g.quantity = newQty;
         luuTrangThaiKhachApp();
-        taiDuLieuMobileApp();
+        taiDuLieuMobileApp(false);
         return;
     }
-    await fetch('/api/app/cart/' + cartId, {
+    const res = await fetch('/api/app/cart/' + cartId, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ quantity: newQty })
     });
-    taiDuLieuMobileApp();
+    const d = await res.json();
+    if (!res.ok || !d.success) {
+        hienThongBaoNhoApp(d.message || 'Không thể cập nhật số lượng!', true);
+    }
+    taiDuLieuMobileApp(false);
 }
 
 /** [CHỨC NĂNG] Xóa 1 sản phẩm khỏi giỏ hàng (SQL: DELETE FROM cart_items) */
-async function xoaMonKhoiGioApp(cartId) {
+async function xoaMonKhoiGioHang(cartId) {
     selectedAppCartIds.delete(cartId);
     uncheckedAppCartIds.delete(cartId);
     if (cartId < 0) {
@@ -1220,7 +1279,7 @@ function tinhTongThanhToanApp() {
 
     const hintEl = document.getElementById('voucherConditionHint');
     const pr = selectedVoucherCode ? cachedAppPromotions.find(p => p.promo_code === selectedVoucherCode) : null;
-    const ev = tinhGiamGiaVoucherApp(pr, selectedItems);
+    const ev = tinhTienGiamVoucher(pr, selectedItems);
     if (hintEl) {
         hintEl.className = 'small mt-1 fw-semibold ' + (pr ? (ev.ok ? 'text-success' : 'text-danger') : 'text-muted');
         hintEl.innerHTML = ev.html;
@@ -1238,7 +1297,7 @@ function tinhTongThanhToanApp() {
 
 // THANH TOÁN KHÔNG CẦN LOGIN + TÁCH ĐƠN -> THÔNG BÁO NHẤP NHÁY -> QUAY VỀ MUA SẮM
 /** [CHỨC NĂNG] Đặt hàng qua API POST /api/app/checkout (SQL: INSERT orders + order_details + trừ kho) */
-async function xacNhanDatHangApp() {
+async function datHangThanhToan() {
     const selectedItems = (cachedAppCart || []).filter(c => selectedAppCartIds.has(c.cart_id));
     if (selectedItems.length === 0) {
         hienBannerThongBaoApp("Chưa chọn sản phẩm", "Vui lòng tích chọn ít nhất 1 sản phẩm trong giỏ để đặt đơn!", true);
@@ -1342,13 +1401,13 @@ function hienThiManHinhThongBaoApp() {
 `).join('');
 }
 
-/** [CHỨC NĂNG] Đánh dấu đã đọc thông báo khách hàng (SQL: UPDATE notifications) */
-async function danhDauDaDocThongBaoApp() {
+/** [CHỨC NĂNG] Đánh dấu đã đọc thông báo khách hàng (theo từng tài khoản) */
+async function danhDauDaDocThongBao() {
     const uid = currentAppUser ? currentAppUser.user_id : 0;
     await fetch('/api/notifications/read', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ target_role: 'Customer', user_id: uid })
+        body: JSON.stringify({ target_role: 'Customer', user_id: uid, guest_codes: currentAppUser ? [] : mobGuestOrderCodes })
     });
     taiDuLieuMobileApp();
 }
@@ -1426,7 +1485,7 @@ async function traCuuDonKhachVangLaiApp() {
 }
 
 /** [CHỨC NĂNG] Xuất hóa đơn khách hàng thành file PDF chuẩn A4 trên Mobile App */
-async function xuatPdfHoaDonApp(orderId) {
+async function xuatPdfHoaDon(orderId) {
     const o = lastMobileRenderedOrders.find(x => x.order_id === orderId);
     if (!o) return;
     const rows = (o.details && o.details.length > 0)
@@ -1546,12 +1605,12 @@ async function hienThiLichSuDonHangApp(lookupKw = '') {
             <span class="fw-bold text-danger fs-6">${vnd(o.final_amount)}</span>
         </div>
         <div class="mt-2 d-flex justify-content-end flex-wrap gap-1">
-            <button class="btn btn-outline-danger btn-sm py-0 px-2" style="font-size:0.72rem;" onclick="xuatPdfHoaDonApp(${o.order_id})">
+            <button class="btn btn-outline-danger btn-sm py-0 px-2" style="font-size:0.72rem;" onclick="xuatPdfHoaDon(${o.order_id})">
                 <i class="fa-solid fa-file-pdf me-1"></i>PDF / In
             </button>
-            ${currentAppUser ? `<button class="btn btn-outline-success btn-sm py-0 px-2" style="font-size:0.72rem;" onclick="muaLaiDonHangApp(${o.order_id})"><i class="fa-solid fa-rotate-right me-1"></i>Mua lại</button>` : ''}
+            ${currentAppUser ? `<button class="btn btn-outline-success btn-sm py-0 px-2" style="font-size:0.72rem;" onclick="muaLaiDonHang(${o.order_id})"><i class="fa-solid fa-rotate-right me-1"></i>Mua lại</button>` : ''}
             ${canCancel ? `
-                <button class="btn btn-danger btn-sm py-0 px-2" style="font-size:0.72rem;" onclick="huyDonHangApp(${o.order_id}, '${o.invoice_code}')">
+                <button class="btn btn-danger btn-sm py-0 px-2" style="font-size:0.72rem;" onclick="huyDonHang(${o.order_id}, '${o.invoice_code}')">
                     <i class="fa-solid fa-ban me-1"></i>Hủy đơn
                 </button>
             ` : ''}
@@ -1562,7 +1621,7 @@ async function hienThiLichSuDonHangApp(lookupKw = '') {
 }
 
 /** [CHỨC NĂNG] Mua lại toàn bộ sản phẩm của 1 đơn hàng cũ vào giỏ hàng */
-async function muaLaiDonHangApp(orderId) {
+async function muaLaiDonHang(orderId) {
     if (!currentAppUser) return;
     const res = await fetch('/api/app/orders/' + orderId + '/reorder', {
         method: 'POST',
@@ -1588,7 +1647,7 @@ async function muaLaiDonHangApp(orderId) {
 }
 
 /** [CHỨC NĂNG] Hủy đơn hàng chờ xác nhận và hoàn tồn kho về SQLite */
-async function huyDonHangApp(orderId, invoiceCode = '') {
+async function huyDonHang(orderId, invoiceCode = '') {
     if (!confirm("Bạn muốn hủy đơn hàng đang chờ xác nhận này?")) return;
     const res = await fetch('/api/app/orders/' + orderId + '/cancel', {
         method: 'POST',
@@ -1639,7 +1698,7 @@ function chuyenTabDieuHuongApp(tabName) {
     } else if (tabName === 'notifs') {
         document.getElementById('tab-screen-notifs').style.display = 'block';
         document.getElementById('tabBtnNotifs').classList.add('active');
-        danhDauDaDocThongBaoApp();
+        danhDauDaDocThongBao();
         hienThiManHinhThongBaoApp();
     } else if (tabName === 'address') {
         document.getElementById('tab-screen-address').style.display = 'block';

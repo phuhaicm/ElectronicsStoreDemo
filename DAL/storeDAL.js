@@ -1,5 +1,6 @@
 const db = require('./db');
 const sqlite3 = require('sqlite3');
+const { isHashedPassword, hashPassword, verifyPassword } = require('./passwordUtil');
 let hangDoiDatHang = Promise.resolve();
 
 /**
@@ -26,11 +27,11 @@ let hangDoiDatHang = Promise.resolve();
  *     10. tinhDoanhSoNhanVienTheoQuySQL      -> Doanh số bán & tổng tiền nhập kho theo Nhân viên
  *
  *  [C] TÌM KIẾM & LỌC NÂNG CAO (AND / OR / > / < / >= / <= / HAVING):
- *     11. timKiemNangCaoSanPhamSQL           -> Lọc sản phẩm theo nhiều danh mục (OR), giá >= <=, tồn kho >=
- *     12. timKiemNangCaoHoaDonSQL            -> Lọc hóa đơn theo Trạng thái, Tiền >= <=, Tháng/Quý/Năm, Ngày, Khu vực (OR), Voucher
- *     13. timKiemNangCaoKhachHangSQL         -> Lọc khách ở TP.HCM hoặc Hà Nội (OR) + HAVING tổng chi >= / số đơn >=
- *     14. timKiemNangCaoPhieuNhapSQL         -> Lọc phiếu nhập kho liên kết sản phẩm & nhà cung cấp
- *     15. timKiemNangCaoNhanVienSQL          -> Lọc nhân viên theo tên, chức vụ, lương >= <=
+ *     11. timKiemSanPhamSQL           -> Lọc sản phẩm theo nhiều danh mục (OR), giá >= <=, tồn kho >=
+ *     12. timKiemHoaDonSQL            -> Lọc hóa đơn theo Trạng thái, Tiền >= <=, Tháng/Quý/Năm, Ngày, Khu vực (OR), Voucher
+ *     13. timKiemKhachHangSQL         -> Lọc khách ở TP.HCM hoặc Hà Nội (OR) + HAVING tổng chi >= / số đơn >=
+ *     14. timKiemPhieuNhapSQL         -> Lọc phiếu nhập kho liên kết sản phẩm & nhà cung cấp
+ *     15. timKiemNhanVienSQL          -> Lọc nhân viên theo tên, chức vụ, lương >= <=
  *
  *  [D] CẬP NHẬT TỒN KHO 2 CHIỀU & LƯU CHỨNG TỪ:
  *     16. congTonKhoVaGiaKhiNhapHang         -> Nhập kho -> CỘNG tồn kho (+SL) và cập nhật giá bán
@@ -119,15 +120,22 @@ class KhoDuLieuSQL {
         return this.layDanhSachSQL("SELECT * FROM roles ORDER BY role_id ASC");
     }
 
-    kiemTraDangNhap(tenDangNhap, matKhau) {
+    async kiemTraDangNhap(tenDangNhap, matKhau) {
         const sql = `
-            SELECT user_id, username, full_name, COALESCE(email, '') AS email,
+            SELECT user_id, username, password, full_name, COALESCE(email, '') AS email,
                    phone, COALESCE(address, '') AS address,
                    COALESCE(NULLIF(tax_code, ''), printf('8012345%03d', user_id)) AS tax_code,
                    role
             FROM users
-            WHERE username = ? AND password = ?`;
-        return this.layMotDongSQL(sql, [tenDangNhap, matKhau]);
+            WHERE username = ?`;
+        const row = await this.layMotDongSQL(sql, [tenDangNhap]);
+        if (!row || !verifyPassword(matKhau, row.password)) return null;
+        // Tự động nâng cấp mật khẩu cũ chưa băm sang chuẩn scrypt
+        if (!isHashedPassword(row.password)) {
+            await this.doiMatKhauTaiKhoan(row.user_id, hashPassword(matKhau));
+        }
+        const { password, ...userSafe } = row;
+        return userSafe;
     }
 
     layTaiKhoanTheoTen(tenDangNhap) {
@@ -212,6 +220,13 @@ class KhoDuLieuSQL {
 
     xoaSanPham(maSP) {
         return this.chayLenhSQL("DELETE FROM products WHERE product_id = ?", [maSP]);
+    }
+
+    async xoaDuLieuPhuSanPham(maSP) {
+        await this.chayLenhSQL("DELETE FROM cart_items WHERE product_id = ?", [maSP]);
+        await this.chayLenhSQL("DELETE FROM wishlist WHERE product_id = ?", [maSP]);
+        await this.chayLenhSQL("DELETE FROM promotion_details WHERE product_id = ?", [maSP]);
+        await this.chayLenhSQL("DELETE FROM product_reviews WHERE product_id = ?", [maSP]);
     }
 
     /** [NHẬP HÀNG -> CỘNG TỒN KHO + CẬP NHẬT GIÁ BÁN] */
@@ -317,6 +332,37 @@ class KhoDuLieuSQL {
         return kq;
     }
 
+    /** [LƯU PHIẾU NHẬP KHO NHIỀU SẢN PHẨM (1 MASTER -> N CHI TIẾT SUBFORM TRONG 1 GIAO DỊCH)] */
+    async taoPhieuNhapNhieuSanPham(maNV = 2, dsMonNhap = []) {
+        const bayGio = this.layThoiGianHienTai();
+        const dau = dsMonNhap[0];
+        const dsTenNCC = [...new Set(dsMonNhap.map(m => m.supplier_name).filter(Boolean))];
+        const tenNCC = dsTenNCC.join(', ') || 'Apple Việt Nam';
+        const ncc = await this.layMotDongSQL("SELECT supplier_id FROM suppliers WHERE supplier_name = ?", [dau.supplier_name]);
+        const maNCC = ncc ? ncc.supplier_id : 1;
+        const tongSL = dsMonNhap.reduce((s, m) => s + Number(m.quantity), 0);
+        const tongChi = dsMonNhap.reduce((s, m) => s + Number(m.line_total), 0);
+        const donGiaTB = tongSL > 0 ? Math.round(tongChi / tongSL) : 0;
+        const tenSPTomTat = dsMonNhap.length === 1
+            ? dau.product_name
+            : `${dau.product_name} (+${dsMonNhap.length - 1} SP khác)`;
+
+        const sqlMaster = `
+            INSERT INTO import_receipts (supplier_id, employee_id, product_id, supplier_name, product_name, quantity, import_price, total_cost, import_date)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+        const kq = await this.chayLenhSQL(sqlMaster, [maNCC, maNV || 2, dau.product_id || 0, tenNCC, tenSPTomTat, tongSL, donGiaTB, tongChi, bayGio]);
+
+        if (kq && kq.lastID) {
+            for (const m of dsMonNhap) {
+                await this.chayLenhSQL(
+                    "INSERT INTO import_details (receipt_id, product_id, product_name, quantity, import_price, line_total) VALUES (?, ?, ?, ?, ?, ?)",
+                    [kq.lastID, m.product_id, m.product_name, m.quantity, m.import_price, m.line_total]
+                );
+            }
+        }
+        return { lastID: kq?.lastID || 0, totalCost: tongChi, totalQty: tongSL, itemCount: dsMonNhap.length };
+    }
+
     // ==================================================================================
     // 4. QUẢN LÝ HÓA ĐƠN & CHI TIẾT HÓA ĐƠN (BẢNG orders, order_details, invoices)
     // ==================================================================================
@@ -339,6 +385,11 @@ class KhoDuLieuSQL {
 
     layHoaDonTheoMa(maHD) {
         return this.layMotDongSQL("SELECT * FROM orders WHERE order_id = ?", [maHD]);
+    }
+
+    async kiemTraMaHoaDonTonTai(maHoaDon) {
+        const r = await this.layMotDongSQL("SELECT 1 AS ok FROM orders WHERE invoice_code = ?", [maHoaDon]);
+        return Boolean(r);
     }
 
     layChiTietTatCaHoaDon() {
@@ -377,13 +428,31 @@ class KhoDuLieuSQL {
         );
     }
 
-    capNhatTrangThaiHoaDon(maHD, trangThaiMoi, maNV = null) {
+    async capNhatTrangThaiHoaDon(maHD, trangThaiMoi, maNV = null) {
         const trangThaiVAT = trangThaiMoi === 'Hoàn thành' ? 'Đã quyết toán' : (trangThaiMoi === 'Đã hủy' ? 'Đã hủy' : 'Đã xác nhận');
-        this.chayLenhSQL("UPDATE invoices SET payment_status = ? WHERE order_id = ?", [trangThaiVAT, maHD]);
+        await this.chayLenhSQL("UPDATE invoices SET payment_status = ? WHERE order_id = ?", [trangThaiVAT, maHD]);
         if (maNV) {
             return this.chayLenhSQL("UPDATE orders SET status = ?, employee_id = ? WHERE order_id = ?", [trangThaiMoi, maNV, maHD]);
         }
         return this.chayLenhSQL("UPDATE orders SET status = ? WHERE order_id = ?", [trangThaiMoi, maHD]);
+    }
+
+    /** [CẬP NHẬT TRẠNG THÁI CÓ ĐIỀU KIỆN NGUYÊN TỬ]: Chỉ đổi khi trạng thái cũ còn khớp -> chống hủy trùng / hoàn kho 2 lần */
+    async capNhatTrangThaiHoaDonCoDieuKien(maHD, trangThaiCu, trangThaiMoi, maNV = null) {
+        const kq = maNV
+            ? await this.chayLenhSQL(
+                "UPDATE orders SET status = ?, employee_id = ? WHERE order_id = ? AND status = ?",
+                [trangThaiMoi, maNV, maHD, trangThaiCu]
+            )
+            : await this.chayLenhSQL(
+                "UPDATE orders SET status = ? WHERE order_id = ? AND status = ?",
+                [trangThaiMoi, maHD, trangThaiCu]
+            );
+        if (kq && kq.changes === 1) {
+            const trangThaiVAT = trangThaiMoi === 'Hoàn thành' ? 'Đã quyết toán' : (trangThaiMoi === 'Đã hủy' ? 'Đã hủy' : 'Đã xác nhận');
+            await this.chayLenhSQL("UPDATE invoices SET payment_status = ? WHERE order_id = ?", [trangThaiVAT, maHD]);
+        }
+        return kq;
     }
 
     layHoaDonKhachVangLai(danhSachMaHD = [], sdt = '') {
@@ -406,7 +475,7 @@ class KhoDuLieuSQL {
                    COALESCE(i.payment_status, 'Chờ xử lý') AS invoice_payment_status
             FROM orders o
             LEFT JOIN invoices i ON o.order_id = i.order_id
-            WHERE ${dieuKien.join(' OR ')}
+            WHERE o.user_id = 0 AND (${dieuKien.join(' OR ')})
             ORDER BY o.order_id DESC`;
         return this.layDanhSachSQL(sql, thamSo);
     }
@@ -428,15 +497,24 @@ class KhoDuLieuSQL {
         return this.layMotDongSQL("SELECT * FROM cart_items WHERE user_id = ? AND product_id = ?", [maKH, maSP]);
     }
 
-    themMonVaoGio(maKH, maSP, soLuong) {
+    layMonGioTheoCartId(maGio) {
+        const sql = `
+            SELECT c.cart_id, c.user_id, c.product_id, c.quantity, p.product_name, p.price, p.stock_quantity
+            FROM cart_items c
+            JOIN products p ON c.product_id = p.product_id
+            WHERE c.cart_id = ?`;
+        return this.layMotDongSQL(sql, [maGio]);
+    }
+
+    themVaoGioHang(maKH, maSP, soLuong) {
         return this.chayLenhSQL("INSERT INTO cart_items (user_id, product_id, quantity) VALUES (?, ?, ?)", [maKH, maSP, soLuong]);
     }
 
-    capNhatSoLuongGio(maGio, soLuong) {
+    capNhatSoLuongGioHang(maGio, soLuong) {
         return this.chayLenhSQL("UPDATE cart_items SET quantity = ? WHERE cart_id = ?", [soLuong, maGio]);
     }
 
-    xoaMotMonTrongGio(maGio) {
+    xoaMonKhoiGioHang(maGio) {
         return this.chayLenhSQL("DELETE FROM cart_items WHERE cart_id = ?", [maGio]);
     }
 
@@ -497,6 +575,10 @@ class KhoDuLieuSQL {
         return this.layDanhSachSQL("SELECT * FROM suppliers ORDER BY supplier_id DESC");
     }
 
+    layNhaCungCapTheoTen(tenNCC) {
+        return this.layMotDongSQL("SELECT * FROM suppliers WHERE LOWER(supplier_name) = LOWER(?)", [tenNCC]);
+    }
+
     themNhaCungCap(tenNCC, sdt, diaChi, email = '') {
         return this.chayLenhSQL("INSERT INTO suppliers (supplier_name, phone, email, address) VALUES (?, ?, ?, ?)", [tenNCC, sdt, email, diaChi]);
     }
@@ -552,11 +634,10 @@ class KhoDuLieuSQL {
 
     layDanhSachMaKhuyenMai() {
         const sql = `
-            SELECT p.promo_code,
+            SELECT p.*,
                    COALESCE(p.campaign_id, 1) AS campaign_id,
                    COALESCE(c.campaign_name, 'Chương trình mặc định') AS campaign_name,
                    COALESCE(c.campaign_code, 'CTKM-DEFAULT') AS campaign_code,
-                   p.discount_percent, p.description,
                    COALESCE(p.min_order_value, 0) AS min_order_value,
                    COALESCE(p.min_qty, 1) AS min_qty,
                    COALESCE(p.condition_type, 'NONE') AS condition_type,
@@ -577,17 +658,17 @@ class KhoDuLieuSQL {
     /** [ĐỒNG BỘ 100% ADMIN -> WEB & APP: Chỉ lấy Voucher thuộc Chương trình Đang diễn ra] */
     layMaKhuyenMaiChoKhachHang() {
         const sql = `
-            SELECT p.promo_code, p.campaign_id,
+            SELECT p.*,
                    c.campaign_code, c.campaign_name,
                    c.start_date AS campaign_start_date, c.end_date AS campaign_end_date, c.status AS campaign_status,
-                   p.discount_percent, p.description,
                    COALESCE(p.min_order_value, 0) AS min_order_value,
                    COALESCE(p.min_qty, 1) AS min_qty,
                    COALESCE(p.condition_type, 'NONE') AS condition_type,
                    COALESCE(NULLIF(p.promo_type, ''), CASE WHEN COALESCE(p.min_order_value, 0) > 0 THEN 'ORDER_TOTAL' ELSE 'NO_CONDITION' END) AS promo_type,
                    COALESCE(p.target_category, '') AS target_category,
                    COALESCE(p.target_product_id, 0) AS target_product_id,
-                   COALESCE(p.target_product_name, '') AS target_product_name
+                   COALESCE(p.target_product_name, '') AS target_product_name,
+                   (SELECT COUNT(*) FROM orders o WHERE UPPER(COALESCE(o.promo_code, '')) = UPPER(p.promo_code) AND o.status != 'Đã hủy') AS used_order_count
             FROM promotions p
             INNER JOIN promotion_campaigns c ON p.campaign_id = c.campaign_id
             WHERE c.status = 'Đang diễn ra'
@@ -601,12 +682,11 @@ class KhoDuLieuSQL {
 
     layMaKhuyenMaiTheoCode(maCode) {
         const sql = `
-            SELECT p.promo_code, COALESCE(p.campaign_id, 1) AS campaign_id,
+            SELECT p.*, COALESCE(p.campaign_id, 1) AS campaign_id,
                    COALESCE(c.campaign_name, '') AS campaign_name,
                    c.status AS campaign_status,
                    CASE WHEN date(c.start_date) <= date('now', 'localtime')
                           AND date(c.end_date) >= date('now', 'localtime') THEN 1 ELSE 0 END AS campaign_in_date,
-                   p.discount_percent, p.description,
                    COALESCE(p.min_order_value, 0) AS min_order_value,
                    COALESCE(p.min_qty, 1) AS min_qty,
                    COALESCE(p.condition_type, 'NONE') AS condition_type,
@@ -620,15 +700,46 @@ class KhoDuLieuSQL {
         return this.layMotDongSQL(sql, [maCode]);
     }
 
-    luuMaKhuyenMai(maCode, phanTramGiam, moTa, donToiThieu = 0, loaiDieuKien = 'NONE', kieuKM = 'NO_CONDITION', danhMucApDung = '', maSPApDung = 0, tenSPApDung = '', slToiThieu = 1, idCTKM = 1) {
-        const sql = `
-            INSERT OR REPLACE INTO promotions
-            (promo_code, campaign_id, discount_percent, description, min_order_value, min_qty, condition_type, promo_type, target_category, target_product_id, target_product_name)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
-        return this.chayLenhSQL(sql, [maCode, Number(idCTKM) || 1, phanTramGiam, moTa, donToiThieu, slToiThieu || 1, loaiDieuKien, kieuKM, danhMucApDung, maSPApDung, tenSPApDung]);
+    async demLuotDungVoucher(maCode) {
+        const r = await this.layMotDongSQL(
+            "SELECT COUNT(*) AS cnt FROM orders WHERE UPPER(COALESCE(promo_code, '')) = UPPER(?) AND status != 'Đã hủy'",
+            [maCode]
+        );
+        return Number(r?.cnt || 0);
     }
 
-    xoaMaKhuyenMai(maCode) {
+    async demLuotDungVoucherTheoKhach(maCode, maKH) {
+        const r = await this.layMotDongSQL(
+            "SELECT COUNT(*) AS cnt FROM orders WHERE UPPER(COALESCE(promo_code, '')) = UPPER(?) AND user_id = ? AND status != 'Đã hủy'",
+            [maCode, Number(maKH)]
+        );
+        return Number(r?.cnt || 0);
+    }
+
+    luuMaKhuyenMai(maCode, phanTramGiam, moTa, donToiThieu = 0, loaiDieuKien = 'NONE', kieuKM = 'NO_CONDITION', danhMucApDung = '', maSPApDung = 0, tenSPApDung = '', slToiThieu = 1, idCTKM = 1, gioiHanLuot = 0, giamToiDa = 0, gioiHanMoiKhach = 0) {
+        const sql = `
+            INSERT INTO promotions
+            (promo_code, campaign_id, discount_percent, description, min_order_value, min_qty, condition_type, promo_type, target_category, target_product_id, target_product_name, usage_limit, max_discount_amount, per_user_limit)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(promo_code) DO UPDATE SET
+                campaign_id = excluded.campaign_id,
+                discount_percent = excluded.discount_percent,
+                description = excluded.description,
+                min_order_value = excluded.min_order_value,
+                min_qty = excluded.min_qty,
+                condition_type = excluded.condition_type,
+                promo_type = excluded.promo_type,
+                target_category = excluded.target_category,
+                target_product_id = excluded.target_product_id,
+                target_product_name = excluded.target_product_name,
+                usage_limit = excluded.usage_limit,
+                max_discount_amount = excluded.max_discount_amount,
+                per_user_limit = excluded.per_user_limit`;
+        return this.chayLenhSQL(sql, [maCode, Number(idCTKM) || 1, phanTramGiam, moTa, donToiThieu, slToiThieu || 1, loaiDieuKien, kieuKM, danhMucApDung, maSPApDung, tenSPApDung, Math.max(0, Number(gioiHanLuot) || 0), Math.max(0, Number(giamToiDa) || 0), Math.max(0, Number(gioiHanMoiKhach) || 0)]);
+    }
+
+    async xoaMaKhuyenMai(maCode) {
+        await this.chayLenhSQL("DELETE FROM promotion_details WHERE promo_code = ?", [maCode]);
         return this.chayLenhSQL("DELETE FROM promotions WHERE promo_code = ?", [maCode]);
     }
 
@@ -671,17 +782,29 @@ class KhoDuLieuSQL {
         return this.chayLenhSQL("DELETE FROM employees WHERE employee_id = ?", [maNV]);
     }
 
-    layDanhSachThongBao(vaiTroNhan, maNguoiDung = 0, dsMaDonKhachLe = []) {
+    async layDanhSachThongBao(vaiTroNhan, maNguoiDung = 0, dsMaDonKhachLe = []) {
         if (vaiTroNhan === 'Admin') {
             return this.layDanhSachSQL("SELECT * FROM notifications WHERE target_role = 'Admin' ORDER BY notif_id DESC LIMIT 30");
         }
         const uid = Number(maNguoiDung || 0);
         if (uid > 0) {
-            // Thành viên đã đăng nhập: chỉ xem thông báo của chính mình + thông báo khuyến mãi chung (không lẫn đơn của khách lẻ)
-            return this.layDanhSachSQL(
-                "SELECT * FROM notifications WHERE target_role = 'Customer' AND (user_id = ? OR (user_id = 0 AND COALESCE(order_code, '') = '')) ORDER BY notif_id DESC LIMIT 30",
-                [uid]
-            );
+            // Thành viên đã đăng nhập: theo dõi trạng thái đã đọc thông báo chung (user_id=0) RIÊNG theo từng tài khoản
+            try {
+                return await this.layDanhSachSQL(
+                    `SELECT n.notif_id, n.target_role, n.user_id, n.title, n.message, n.order_code, n.created_at,
+                            CASE WHEN n.user_id = 0 THEN CASE WHEN nr.notif_id IS NOT NULL THEN 1 ELSE 0 END ELSE n.is_read END AS is_read
+                     FROM notifications n
+                     LEFT JOIN notification_reads nr ON nr.notif_id = n.notif_id AND nr.user_id = ?
+                     WHERE n.target_role = 'Customer' AND (n.user_id = ? OR (n.user_id = 0 AND COALESCE(n.order_code, '') = ''))
+                     ORDER BY n.notif_id DESC LIMIT 30`,
+                    [uid, uid]
+                );
+            } catch {
+                return this.layDanhSachSQL(
+                    "SELECT * FROM notifications WHERE target_role = 'Customer' AND (user_id = ? OR (user_id = 0 AND COALESCE(order_code, '') = '')) ORDER BY notif_id DESC LIMIT 30",
+                    [uid]
+                );
+            }
         }
         // Khách lẻ chưa đăng nhập / vừa đăng xuất: chỉ xem thông báo chung + thông báo thuộc đúng mã đơn đặt ở phiên/thiết bị hiện tại
         const dsMa = Array.isArray(dsMaDonKhachLe) ? dsMaDonKhachLe.map(x => String(x || '').trim()).filter(Boolean) : [];
@@ -704,11 +827,58 @@ class KhoDuLieuSQL {
         );
     }
 
-    danhDauDaDocThongBao(vaiTroNhan, maNguoiDung = 0) {
+    async danhDauDaDocThongBao(vaiTroNhan, maNguoiDung = 0, dsMaDonKhachLe = []) {
         if (vaiTroNhan === 'Admin') {
             return this.chayLenhSQL("UPDATE notifications SET is_read = 1 WHERE target_role = 'Admin'");
         }
-        return this.chayLenhSQL("UPDATE notifications SET is_read = 1 WHERE target_role = 'Customer' AND (user_id = ? OR user_id = 0)", [maNguoiDung]);
+        const uid = Number(maNguoiDung || 0);
+        if (uid > 0) {
+            // Đánh dấu đã đọc thông báo riêng của khách này + ghi nhận đã đọc thông báo chung vào bảng notification_reads (KHÔNG làm ảnh hưởng khách khác!)
+            await this.chayLenhSQL("UPDATE notifications SET is_read = 1 WHERE target_role = 'Customer' AND user_id = ?", [uid]);
+            await this.chayLenhSQL(
+                `CREATE TABLE IF NOT EXISTS notification_reads (
+                    user_id INTEGER NOT NULL,
+                    notif_id INTEGER NOT NULL,
+                    read_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    PRIMARY KEY (user_id, notif_id)
+                )`
+            );
+            return this.chayLenhSQL(
+                `INSERT OR IGNORE INTO notification_reads (user_id, notif_id, read_at)
+                 SELECT ?, notif_id, ? FROM notifications
+                 WHERE target_role = 'Customer' AND user_id = 0 AND COALESCE(order_code, '') = ''`,
+                [uid, this.layThoiGianHienTai()]
+            );
+        }
+        // Khách lẻ: chỉ đánh dấu đã đọc các thông báo thuộc mã đơn khách lẻ của phiên đó, tuyệt đối không cập nhật dòng broadcast chung
+        const dsMa = Array.isArray(dsMaDonKhachLe) ? dsMaDonKhachLe.map(x => String(x || '').trim()).filter(Boolean) : [];
+        if (dsMa.length > 0) {
+            const placeholders = dsMa.map(() => '?').join(',');
+            return this.chayLenhSQL(
+                `UPDATE notifications SET is_read = 1 WHERE target_role = 'Customer' AND user_id = 0 AND order_code IN (${placeholders})`,
+                dsMa
+            );
+        }
+        return { changes: 0 };
+    }
+
+    async kiemTraKhachDaMuaSanPham(maKH, maSP) {
+        const r = await this.layMotDongSQL(
+            `SELECT COUNT(*) AS cnt
+             FROM orders o
+             JOIN order_details od ON o.order_id = od.order_id
+             WHERE o.user_id = ? AND od.product_id = ? AND o.status = 'Hoàn thành'`,
+            [Number(maKH), Number(maSP)]
+        );
+        return Number(r?.cnt || 0) > 0;
+    }
+
+    async kiemTraKhachDaDanhGiaSanPham(maKH, maSP) {
+        const r = await this.layMotDongSQL(
+            "SELECT COUNT(*) AS cnt FROM product_reviews WHERE user_id = ? AND product_id = ?",
+            [Number(maKH), Number(maSP)]
+        );
+        return Number(r?.cnt || 0) > 0;
     }
 
     layTatCaDanhGia() {
@@ -736,8 +906,8 @@ class KhoDuLieuSQL {
     // ==================================================================================
 
     /**
-     * [ÔN TẬP #1] TÍNH TỔNG TIỀN HÓA ĐƠN THEO 4 QUÝ (QUARTER 1..4)
-     * Giải thích: Dùng công thức ((tháng - 1) / 3 + 1) để chia ra Quý 1, 2, 3, 4 rồi GROUP BY theo Quý.
+     * [ÔN TẬP #1] TÍNH TỔNG TIỀN HÓA ĐƠN ĐÃ HOÀN THÀNH THEO 4 QUÝ (QUARTER 1..4)
+     * Giải thích: Chỉ tính doanh thu thực nhận từ các đơn đã 'Hoàn thành', chia Quý bằng ((tháng - 1) / 3 + 1).
      */
     tinhTongTienHoaDonTheoQuySQL(tuNgay, denNgay) {
         const sql = `
@@ -748,7 +918,7 @@ class KhoDuLieuSQL {
                 COALESCE(SUM(discount_amount), 0) AS tong_giam_voucher,
                 COALESCE(SUM(final_amount), 0) AS tong_thuc_thu
             FROM orders
-            WHERE status != 'Đã hủy'
+            WHERE status = 'Hoàn thành'
               AND created_at >= ?
               AND created_at <= ?
             GROUP BY quy
@@ -756,9 +926,22 @@ class KhoDuLieuSQL {
         return this.layDanhSachSQL(sql, [tuNgay, denNgay]);
     }
 
+    /** [BỔ SUNG MINH BẠCH]: Thống kê riêng nhóm đơn đang xử lý (Chờ xác nhận / Đã xác nhận / Đang giao hàng) */
+    tinhTongDonDangXuLySQL(tuNgay, denNgay) {
+        const sql = `
+            SELECT
+                COUNT(order_id) AS so_don_dang_xu_ly,
+                COALESCE(SUM(final_amount), 0) AS tong_tien_dang_xu_ly
+            FROM orders
+            WHERE status IN ('Chờ xác nhận', 'Đã xác nhận', 'Đang giao hàng')
+              AND created_at >= ?
+              AND created_at <= ?`;
+        return this.layMotDongSQL(sql, [tuNgay, denNgay]);
+    }
+
     /**
-     * [ÔN TẬP #2] TÍNH TỔNG TIỀN HÓA ĐƠN THEO TỪNG THÁNG (THÁNG 1..12) TRONG NĂM
-     * Giải thích: Lấy tháng bằng strftime('%m', created_at) rồi SUM tiền gốc, voucher, thực thu.
+     * [ÔN TẬP #2] TÍNH TỔNG TIỀN HÓA ĐƠN ĐÃ HOÀN THÀNH THEO TỪNG THÁNG (THÁNG 1..12) TRONG NĂM
+     * Giải thích: Lấy tháng bằng strftime('%m', created_at) rồi SUM tiền gốc, voucher, thực thu của đơn 'Hoàn thành'.
      */
     tinhTongTienHoaDonTheoThangSQL(nam) {
         const sql = `
@@ -769,7 +952,7 @@ class KhoDuLieuSQL {
                 COALESCE(SUM(discount_amount), 0) AS tong_giam_voucher,
                 COALESCE(SUM(final_amount), 0) AS tong_thuc_thu
             FROM orders
-            WHERE status != 'Đã hủy'
+            WHERE status = 'Hoàn thành'
               AND CAST(strftime('%Y', created_at) AS INTEGER) = ?
             GROUP BY thang
             ORDER BY thang ASC`;
@@ -777,7 +960,7 @@ class KhoDuLieuSQL {
     }
 
     /**
-     * [ÔN TẬP #3] TÍNH TỔNG TIỀN HÓA ĐƠN THEO TỪNG NĂM (2024, 2025, 2026)
+     * [ÔN TẬP #3] TÍNH TỔNG TIỀN HÓA ĐƠN ĐÃ HOÀN THÀNH THEO TỪNG NĂM (2024, 2025, 2026)
      */
     tinhTongTienHoaDonTheoNamSQL() {
         const sql = `
@@ -788,7 +971,7 @@ class KhoDuLieuSQL {
                 COALESCE(SUM(discount_amount), 0) AS tong_giam_voucher,
                 COALESCE(SUM(final_amount), 0) AS tong_thuc_thu
             FROM orders
-            WHERE status != 'Đã hủy'
+            WHERE status = 'Hoàn thành'
             GROUP BY nam
             ORDER BY nam ASC`;
         return this.layDanhSachSQL(sql);
@@ -856,7 +1039,7 @@ class KhoDuLieuSQL {
             LEFT JOIN order_details od ON p.product_id = od.product_id
             LEFT JOIN orders o
                 ON od.order_id = o.order_id
-               AND o.status != 'Đã hủy'
+               AND o.status = 'Hoàn thành'
                AND o.created_at >= ?
                AND o.created_at <= ?
             GROUP BY p.product_id
@@ -867,8 +1050,8 @@ class KhoDuLieuSQL {
     /**
      * [ÔN TẬP #7 - CỰC QUAN TRỌNG] LIÊN KẾT SẢN PHẨM <-> PHIẾU NHẬP KHO <-> HÓA ĐƠN
      * Trả lời cùng lúc 4 câu hỏi vấn đáp phổ biến cho từng Sản phẩm X:
-     *   1. Sản phẩm X đã NHẬP KHO bao nhiêu cái & hết bao nhiêu tiền nhập? (từ bảng import_receipts)
-     *   2. Sản phẩm X đã BÁN ĐƯỢC bao nhiêu cái & thu về bao nhiêu tiền?   (từ bảng order_details + orders)
+     *   1. Sản phẩm X đã NHẬP KHO bao nhiêu cái & hết bao nhiêu tiền nhập? (từ bảng import_details + import_receipts)
+     *   2. Sản phẩm X đã BÁN ĐƯỢC bao nhiêu cái & thu về bao nhiêu tiền?   (từ bảng order_details + orders đã Hoàn thành)
      *   3. Sản phẩm X hiện còn TỒN KHO bao nhiêu cái?                     (từ bảng products)
      *   4. Lãi gộp ước tính (Tiền bán - Tiền nhập) là bao nhiêu?
      */
@@ -881,27 +1064,29 @@ class KhoDuLieuSQL {
                 p.price AS gia_ban_hien_tai,
                 p.stock_quantity AS ton_kho_hien_tai,
                 COALESCE((
-                    SELECT SUM(ir.quantity)
-                    FROM import_receipts ir
-                    WHERE ir.product_id = p.product_id AND ir.import_date >= ? AND ir.import_date <= ?
+                    SELECT SUM(idt.quantity)
+                    FROM import_details idt
+                    JOIN import_receipts ir ON idt.receipt_id = ir.receipt_id
+                    WHERE idt.product_id = p.product_id AND ir.import_date >= ? AND ir.import_date <= ?
                 ), 0) AS so_luong_da_nhap,
                 COALESCE((
-                    SELECT SUM(ir.total_cost)
-                    FROM import_receipts ir
-                    WHERE ir.product_id = p.product_id AND ir.import_date >= ? AND ir.import_date <= ?
+                    SELECT SUM(idt.line_total)
+                    FROM import_details idt
+                    JOIN import_receipts ir ON idt.receipt_id = ir.receipt_id
+                    WHERE idt.product_id = p.product_id AND ir.import_date >= ? AND ir.import_date <= ?
                 ), 0) AS tong_tien_nhap,
                 COALESCE((
                     SELECT SUM(od.quantity)
                     FROM order_details od
                     JOIN orders o ON od.order_id = o.order_id
-                    WHERE od.product_id = p.product_id AND o.status != 'Đã hủy'
+                    WHERE od.product_id = p.product_id AND o.status = 'Hoàn thành'
                       AND o.created_at >= ? AND o.created_at <= ?
                 ), 0) AS so_luong_da_ban,
                 COALESCE((
                     SELECT SUM(od.line_total)
                     FROM order_details od
                     JOIN orders o ON od.order_id = o.order_id
-                    WHERE od.product_id = p.product_id AND o.status != 'Đã hủy'
+                    WHERE od.product_id = p.product_id AND o.status = 'Hoàn thành'
                       AND o.created_at >= ? AND o.created_at <= ?
                 ), 0) AS tong_tien_ban
             FROM products p
@@ -917,7 +1102,7 @@ class KhoDuLieuSQL {
             SELECT CAST(strftime('%Y', created_at) AS INTEGER) AS year,
                    COALESCE(SUM(final_amount), 0) AS total_income
             FROM orders
-            WHERE status != 'Đã hủy'
+            WHERE status = 'Hoàn thành'
             GROUP BY year`;
         const sqlChi = `
             SELECT CAST(strftime('%Y', import_date) AS INTEGER) AS year,
@@ -955,7 +1140,7 @@ class KhoDuLieuSQL {
             FROM users u
             LEFT JOIN orders o
                 ON u.user_id = o.user_id
-               AND o.status != 'Đã hủy'
+               AND o.status = 'Hoàn thành'
                AND o.created_at >= ?
                AND o.created_at <= ?
             WHERE u.role = 'Customer'
@@ -984,7 +1169,7 @@ class KhoDuLieuSQL {
             FROM employees e
             LEFT JOIN orders o
                 ON e.employee_id = o.employee_id
-               AND o.status != 'Đã hủy'
+               AND o.status = 'Hoàn thành'
                AND o.created_at >= ?
                AND o.created_at <= ?
             GROUP BY e.employee_id
@@ -997,17 +1182,20 @@ class KhoDuLieuSQL {
     // ==================================================================================
 
     /** [ÔN TẬP #11] Lọc nâng cao Sản phẩm bằng SQL (nhiều danh mục OR, giá >= <=, tồn kho >=) */
-    timKiemNangCaoSanPhamSQL(dieuKienWhere, thamSo = [], sapXepSql = 'product_id DESC') {
+    timKiemSanPhamSQL(dieuKienWhere, thamSo = [], sapXepSql = 'product_id DESC') {
         const sql = `SELECT * FROM products ${dieuKienWhere ? 'WHERE ' + dieuKienWhere : ''} ORDER BY ${sapXepSql}`;
         return this.layDanhSachSQL(sql, thamSo);
     }
 
     /** [ÔN TẬP #12] Lọc nâng cao Khách hàng bằng SQL (nhiều tỉnh OR + GROUP BY + HAVING SUM / COUNT) */
-    timKiemNangCaoKhachHangSQL(dieuKienWhere, thamSo = [], dieuKienHaving = '', thamSoHaving = []) {
+    timKiemKhachHangSQL(dieuKienWhere, thamSo = [], dieuKienHaving = '', thamSoHaving = []) {
         const sql = `
-            SELECT u.*,
-                   COUNT(CASE WHEN o.status != 'Đã hủy' THEN o.order_id END) AS orderCount,
-                   COALESCE(SUM(CASE WHEN o.status != 'Đã hủy' THEN o.final_amount ELSE 0 END), 0) AS totalSpent
+            SELECT u.user_id, u.username, u.full_name, COALESCE(u.email, '') AS email,
+                   u.phone, COALESCE(u.address, '') AS address,
+                   COALESCE(NULLIF(u.tax_code, ''), printf('8012345%03d', u.user_id)) AS tax_code,
+                   u.role, u.created_at,
+                   COUNT(CASE WHEN o.status = 'Hoàn thành' THEN o.order_id END) AS orderCount,
+                   COALESCE(SUM(CASE WHEN o.status = 'Hoàn thành' THEN o.final_amount ELSE 0 END), 0) AS totalSpent
             FROM users u
             LEFT JOIN orders o ON u.user_id = o.user_id
             ${dieuKienWhere ? 'WHERE ' + dieuKienWhere : ''}
@@ -1018,7 +1206,7 @@ class KhoDuLieuSQL {
     }
 
     /** [ÔN TẬP #13] Lọc nâng cao Hóa đơn bằng SQL (Trạng thái, Thực thu >= <=, Tháng/Quý/Năm, Ngày, Khu vực OR, Voucher) */
-    timKiemNangCaoHoaDonSQL(dieuKienWhere, thamSo = [], sapXepSql = 'o.order_id DESC') {
+    timKiemHoaDonSQL(dieuKienWhere, thamSo = [], sapXepSql = 'o.order_id DESC') {
         const sql = `
             SELECT o.*,
                    COALESCE(NULLIF(u.tax_code, ''), NULLIF(i.tax_code, ''), 'Khách lẻ (Cá nhân)') AS tax_code,
@@ -1034,7 +1222,7 @@ class KhoDuLieuSQL {
     }
 
     /** [ÔN TẬP #14] Lọc nâng cao Phiếu nhập kho liên kết Sản phẩm & Nhà cung cấp bằng SQL */
-    timKiemNangCaoPhieuNhapSQL(dieuKienWhere, thamSo = []) {
+    timKiemPhieuNhapSQL(dieuKienWhere, thamSo = []) {
         const sql = `
             SELECT ir.*, COALESCE(e.full_name, 'Phạm Thu Trang') AS employee_name,
                    COALESCE(p.category, '') AS category, COALESCE(p.stock_quantity, 0) AS ton_kho_hien_tai
@@ -1047,7 +1235,7 @@ class KhoDuLieuSQL {
     }
 
     /** [ÔN TẬP #15] Lọc nâng cao Nhân viên bằng SQL */
-    timKiemNangCaoNhanVienSQL(dieuKienWhere, thamSo = []) {
+    timKiemNhanVienSQL(dieuKienWhere, thamSo = []) {
         const sql = `SELECT * FROM employees ${dieuKienWhere ? 'WHERE ' + dieuKienWhere : ''} ORDER BY employee_id DESC`;
         return this.layDanhSachSQL(sql, thamSo);
     }

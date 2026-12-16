@@ -36,27 +36,88 @@ const adminCookieOptions = {
     httpOnly: true,
     sameSite: 'strict',
     secure: process.env.NODE_ENV === 'production',
-    path: '/api/admin'
+    path: '/api'
 };
 
-function adminToken(req) {
+const customerSessions = new Map();
+const customerCookieName = 'customer_session';
+const customerSessionLifetime = 8 * 60 * 60 * 1000;
+const customerCookieOptions = {
+    httpOnly: true,
+    sameSite: 'strict',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/api'
+};
+
+function readCookieToken(req, cookieName) {
     const matches = (req.headers.cookie || '').split(';')
         .map(part => part.trim())
-        .filter(part => part.startsWith(adminCookieName + '='));
+        .filter(part => part.startsWith(cookieName + '='));
     if (matches.length !== 1) return null;
-    const token = matches[0].slice(adminCookieName.length + 1);
+    const token = matches[0].slice(cookieName.length + 1);
     return /^[a-f0-9]{64}$/.test(token) ? token : null;
+}
+
+function adminToken(req) {
+    return readCookieToken(req, adminCookieName);
+}
+
+function customerToken(req) {
+    return readCookieToken(req, customerCookieName);
 }
 
 function sessionKey(token) {
     return crypto.createHash('sha256').update(token).digest('hex');
 }
 
-function removeExpiredAdminSessions() {
+function removeExpiredSessions(store) {
     const now = Date.now();
-    for (const [key, session] of adminSessions) {
-        if (session.expiresAt <= now) adminSessions.delete(key);
+    for (const [key, session] of store) {
+        if (session.expiresAt <= now) store.delete(key);
     }
+}
+
+function removeExpiredAdminSessions() {
+    removeExpiredSessions(adminSessions);
+}
+
+function getCustomerSession(req) {
+    const token = customerToken(req);
+    const key = token && sessionKey(token);
+    const session = key && customerSessions.get(key);
+    if (!session || session.expiresAt <= Date.now()) {
+        if (session) customerSessions.delete(key);
+        return null;
+    }
+    return { session, key };
+}
+
+function issueCustomerSession(req, res, user) {
+    removeExpiredSessions(customerSessions);
+    const oldToken = customerToken(req);
+    if (oldToken) customerSessions.delete(sessionKey(oldToken));
+    const token = crypto.randomBytes(32).toString('hex');
+    customerSessions.set(sessionKey(token), { user, expiresAt: Date.now() + customerSessionLifetime });
+    res.cookie(customerCookieName, token, { ...customerCookieOptions, maxAge: customerSessionLifetime });
+}
+
+function yeuCauPhienKhachHang(req, res, next) {
+    const found = getCustomerSession(req);
+    if (!found) {
+        return res.status(401).json({ success: false, message: 'Vui lòng đăng nhập tài khoản khách hàng để thực hiện thao tác này.' });
+    }
+    req.customerSession = found.session;
+    req.customerSessionKey = found.key;
+    req.customerUserId = Number(found.session.user.user_id);
+    next();
+}
+
+function kiemTraChinhChu(req, res, targetUserId) {
+    if (targetUserId !== undefined && targetUserId !== null && String(targetUserId).trim() !== '' && Number(targetUserId) !== Number(req.customerUserId)) {
+        res.status(403).json({ success: false, message: 'Bạn không có quyền truy cập hoặc thay đổi dữ liệu của tài khoản khác.' });
+        return false;
+    }
+    return true;
 }
 
 // Reject browser cross-origin writes, including login CSRF; non-browser clients may omit Origin.
@@ -133,24 +194,52 @@ app.get('/admin', (req, res) => res.redirect('/admin.html'));
 app.get('/shop', (req, res) => res.redirect('/index.html'));
 
 // =====================================================================
-// 1. API XÁC THỰC & ĐĂNG KÝ (ADMIN & KHÁCH HÀNG)
+// 1. API XÁC THỰC & ĐĂNG KÝ (ADMIN & KHÁCH HÀNG - CẤP COOKIE PHIÊN HTTPONLY)
 // =====================================================================
-app.post('/api/auth/login', (req, res) => dieuKhien.xuLyDangNhap(req, res));
-app.post('/api/auth/register', (req, res) => dieuKhien.xuLyDangKy(req, res));
+app.post('/api/auth/login', async (req, res) => {
+    try {
+        const user = await nghiepVu.dangNhap(req.body.username, req.body.password, req.body.required_role);
+        if (user.role === 'Customer') {
+            issueCustomerSession(req, res, user);
+        }
+        res.json({ success: true, message: "Đăng nhập thành công!", user });
+    } catch (e) { res.status(400).json({ success: false, message: e.message }); }
+});
+
+app.post('/api/auth/register', async (req, res) => {
+    try {
+        const user = await nghiepVu.taoTaiKhoanNguoiDung({ ...req.body, role: 'Customer' });
+        issueCustomerSession(req, res, user);
+        res.json({ success: true, message: "Đăng ký tài khoản thành công! Chào mừng bạn đến với Điện Máy Việt.", user });
+    } catch (e) { res.status(400).json({ success: false, message: e.message }); }
+});
+
+app.get('/api/app/session', (req, res) => {
+    const found = getCustomerSession(req);
+    if (!found) return res.json({ success: true, authenticated: false, user: null });
+    res.json({ success: true, authenticated: true, user: found.session.user });
+});
+
+app.post('/api/app/logout', (req, res) => {
+    const found = getCustomerSession(req);
+    if (found) customerSessions.delete(found.key);
+    res.clearCookie(customerCookieName, customerCookieOptions);
+    res.json({ success: true, message: 'Đăng xuất thành công!' });
+});
 
 // =====================================================================
 // 2. API DÀNH CHO WEB ADMIN QUẢN TRỊ
 // =====================================================================
 app.get('/api/admin/data', (req, res) => dieuKhien.layDuLieuAdmin(req, res));
-app.post('/api/admin/users', (req, res) => dieuKhien.adminTaoTaiKhoan(req, res));
+app.post('/api/admin/users', (req, res) => dieuKhien.adminThemTaiKhoan(req, res));
 app.delete('/api/admin/users/:id', (req, res) => dieuKhien.adminXoaTaiKhoan(req, res));
 
 app.post('/api/admin/products', (req, res) => dieuKhien.adminThemSanPham(req, res));
 app.post('/api/admin/products/bulk', (req, res) => dieuKhien.adminNhapExcelSanPham(req, res));
-app.put('/api/admin/products/:id', (req, res) => dieuKhien.adminSuaSanPham(req, res));
+app.put('/api/admin/products/:id', (req, res) => dieuKhien.adminCapNhatSanPham(req, res));
 app.delete('/api/admin/products/:id', (req, res) => dieuKhien.adminXoaSanPham(req, res));
 
-app.post('/api/admin/imports', (req, res) => dieuKhien.adminLapPhieuNhap(req, res));
+app.post('/api/admin/imports', (req, res) => dieuKhien.adminLapPhieuNhapKho(req, res));
 
 app.post('/api/admin/employees', (req, res) => dieuKhien.adminThemNhanVien(req, res));
 app.delete('/api/admin/employees/:id', (req, res) => dieuKhien.adminXoaNhanVien(req, res));
@@ -168,32 +257,129 @@ app.delete('/api/admin/promotions/:code', (req, res) => dieuKhien.adminXoaMaKhuy
 app.post('/api/admin/promotion-details', (req, res) => dieuKhien.adminThemChiTietKM(req, res));
 app.delete('/api/admin/promotion-details/:id', (req, res) => dieuKhien.adminXoaChiTietKM(req, res));
 
-app.put('/api/admin/orders/:id/status', (req, res) => dieuKhien.adminCapNhatTrangThaiDon(req, res));
+app.put('/api/admin/orders/:id/status', (req, res) => dieuKhien.adminCapNhatTrangThaiHoaDon(req, res));
 app.delete('/api/admin/addresses/:id', (req, res) => dieuKhien.adminXoaDiaChi(req, res));
 app.delete('/api/admin/reviews/:id', (req, res) => dieuKhien.adminXoaDanhGia(req, res));
 
 // =====================================================================
 // 3. API DÀNH CHO WEB MUA HÀNG, MOBILE APP & NATIVE WPF DESKTOP APP
 // =====================================================================
-app.get(['/api/app/data', '/api/app/data/:userId'], (req, res) => dieuKhien.layDuLieuKhachHang(req, res));
-app.post('/api/app/wishlist/toggle', (req, res) => dieuKhien.batTatYeuThich(req, res));
-app.post('/api/app/cart', (req, res) => dieuKhien.themVaoGio(req, res));
-app.put('/api/app/cart/:id', (req, res) => dieuKhien.capNhatSoLuongGio(req, res));
-app.delete('/api/app/cart/:id', (req, res) => dieuKhien.xoaMonGioHang(req, res));
+app.get('/api/app/products/search', (req, res) => dieuKhien.timKiemSanPham(req, res));
 
-app.post('/api/app/address', (req, res) => dieuKhien.themDiaChi(req, res));
-app.delete('/api/app/address/:id', (req, res) => dieuKhien.xoaDiaChiKhach(req, res));
+app.get(['/api/app/data', '/api/app/data/:userId'], (req, res) => {
+    const requestedUid = Number(req.params.userId || 0);
+    if (requestedUid > 0) {
+        const found = getCustomerSession(req);
+        if (!found) {
+            return res.status(401).json({ success: false, message: 'Phiên đăng nhập khách hàng không hợp lệ hoặc đã hết hạn.' });
+        }
+        if (Number(found.session.user.user_id) !== requestedUid) {
+            return res.status(403).json({ success: false, message: 'Bạn không có quyền xem dữ liệu của tài khoản khác.' });
+        }
+    }
+    return dieuKhien.layDuLieuKhachHang(req, res);
+});
 
-app.put('/api/app/profile/:id', (req, res) => dieuKhien.capNhatHoSoKhach(req, res));
-app.put('/api/app/change-password/:id', (req, res) => dieuKhien.doiMatKhauKhach(req, res));
+app.post('/api/app/wishlist/toggle', yeuCauPhienKhachHang, (req, res) => {
+    if (!kiemTraChinhChu(req, res, req.body.user_id)) return;
+    req.body.user_id = req.customerUserId;
+    return dieuKhien.batTatYeuThich(req, res);
+});
 
-app.post('/api/app/checkout', (req, res) => dieuKhien.datHangThanhToan(req, res));
+app.post('/api/app/cart', yeuCauPhienKhachHang, (req, res) => {
+    if (!kiemTraChinhChu(req, res, req.body.user_id)) return;
+    req.body.user_id = req.customerUserId;
+    return dieuKhien.themVaoGioHang(req, res);
+});
+app.put('/api/app/cart/:id', yeuCauPhienKhachHang, (req, res) => dieuKhien.capNhatSoLuongGioHang(req, res));
+app.delete('/api/app/cart/:id', yeuCauPhienKhachHang, (req, res) => dieuKhien.xoaMonKhoiGioHang(req, res));
+
+app.post('/api/app/address', yeuCauPhienKhachHang, (req, res) => {
+    if (!kiemTraChinhChu(req, res, req.body.user_id)) return;
+    req.body.user_id = req.customerUserId;
+    return dieuKhien.themDiaChi(req, res);
+});
+app.delete('/api/app/address/:id', yeuCauPhienKhachHang, (req, res) => {
+    const reqUid = req.query.userId || req.body?.user_id;
+    if (!kiemTraChinhChu(req, res, reqUid)) return;
+    req.query.userId = String(req.customerUserId);
+    return dieuKhien.xoaDiaChiKhach(req, res);
+});
+
+app.put('/api/app/profile/:id', yeuCauPhienKhachHang, (req, res) => {
+    if (!kiemTraChinhChu(req, res, req.params.id)) return;
+    return dieuKhien.capNhatHoSoKhach(req, res);
+});
+app.put('/api/app/change-password/:id', yeuCauPhienKhachHang, (req, res) => {
+    if (!kiemTraChinhChu(req, res, req.params.id)) return;
+    return dieuKhien.doiMatKhauKhach(req, res);
+});
+
+app.post('/api/app/checkout', (req, res) => {
+    const requestedUid = Number(req.body?.user_id || 0);
+    if (requestedUid > 0) {
+        const found = getCustomerSession(req);
+        if (!found) {
+            return res.status(401).json({ success: false, message: 'Vui lòng đăng nhập để đặt hàng bằng tài khoản thành viên.' });
+        }
+        if (Number(found.session.user.user_id) !== requestedUid) {
+            return res.status(403).json({ success: false, message: 'Bạn không có quyền đặt hàng thay cho tài khoản khác.' });
+        }
+    }
+    return dieuKhien.datHangThanhToan(req, res);
+});
+
 app.post('/api/app/guest-orders', (req, res) => dieuKhien.layDonKhachVangLai(req, res));
-app.post('/api/app/orders/:id/cancel', (req, res) => dieuKhien.khachHuyDon(req, res));
-app.post('/api/app/orders/:id/reorder', (req, res) => dieuKhien.khachMuaLaiDon(req, res));
-app.post('/api/app/reviews', (req, res) => dieuKhien.khachGuiDanhGia(req, res));
 
-app.post('/api/notifications/read', (req, res) => dieuKhien.danhDauDaDocThongBao(req, res));
+app.post('/api/app/orders/:id/cancel', (req, res) => {
+    const requestedUid = Number(req.body?.user_id || 0);
+    if (requestedUid > 0) {
+        const found = getCustomerSession(req);
+        if (!found) {
+            return res.status(401).json({ success: false, message: 'Vui lòng đăng nhập để hủy đơn hàng thành viên.' });
+        }
+        if (Number(found.session.user.user_id) !== requestedUid) {
+            return res.status(403).json({ success: false, message: 'Bạn không có quyền hủy đơn hàng của tài khoản khác.' });
+        }
+    }
+    return dieuKhien.huyDonHang(req, res);
+});
+
+app.post('/api/app/orders/:id/reorder', yeuCauPhienKhachHang, (req, res) => {
+    if (!kiemTraChinhChu(req, res, req.body.user_id)) return;
+    req.body.user_id = req.customerUserId;
+    return dieuKhien.muaLaiDonHang(req, res);
+});
+
+app.post('/api/app/reviews', yeuCauPhienKhachHang, (req, res) => {
+    if (!kiemTraChinhChu(req, res, req.body.user_id)) return;
+    req.body.user_id = req.customerUserId;
+    return dieuKhien.guiDanhGiaSanPham(req, res);
+});
+
+app.post('/api/notifications/read', (req, res) => {
+    const role = String(req.body?.target_role || '');
+    if (role === 'Admin') {
+        const token = adminToken(req);
+        const key = token && sessionKey(token);
+        const session = key && adminSessions.get(key);
+        if (!session || session.expiresAt <= Date.now()) {
+            return res.status(401).json({ success: false, message: 'Administrator session required.' });
+        }
+        return dieuKhien.danhDauDaDocThongBao(req, res);
+    }
+    const requestedUid = Number(req.body?.user_id || 0);
+    if (requestedUid > 0) {
+        const found = getCustomerSession(req);
+        if (!found) {
+            return res.status(401).json({ success: false, message: 'Vui lòng đăng nhập để cập nhật trạng thái thông báo.' });
+        }
+        if (Number(found.session.user.user_id) !== requestedUid) {
+            return res.status(403).json({ success: false, message: 'Bạn không có quyền cập nhật thông báo của tài khoản khác.' });
+        }
+    }
+    return dieuKhien.danhDauDaDocThongBao(req, res);
+});
 
 const PORT = 3000;
 if (require.main === module) {

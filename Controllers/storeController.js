@@ -30,7 +30,7 @@ class DieuKhienCuaHang {
         catch (e) { res.status(400).json({ success: false, message: e.message }); }
     }
 
-    async adminTaoTaiKhoan(req, res) {
+    async adminThemTaiKhoan(req, res) {
         try { await nghiepVu.taoTaiKhoanNguoiDung(req.body); res.json({ success: true, message: "Đã tạo tài khoản mới thành công!" }); }
         catch (e) { res.status(400).json({ success: false, message: e.message }); }
     }
@@ -52,7 +52,7 @@ class DieuKhienCuaHang {
         } catch (e) { res.status(400).json({ success: false, message: e.message }); }
     }
 
-    async adminSuaSanPham(req, res) {
+    async adminCapNhatSanPham(req, res) {
         try { await nghiepVu.adminCapNhatSanPham(req.params.id, req.body); res.json({ success: true, message: "Đã cập nhật thông tin sản phẩm!" }); }
         catch (e) { res.status(400).json({ success: false, message: e.message }); }
     }
@@ -62,8 +62,15 @@ class DieuKhienCuaHang {
         catch (e) { res.status(400).json({ success: false, message: e.message }); }
     }
 
-    async adminLapPhieuNhap(req, res) {
-        try { await nghiepVu.adminLapPhieuNhapKho(req.body); res.json({ success: true, message: "Đã lập phiếu nhập kho, tự động tăng tồn kho (+SL) và cập nhật giá bán!" }); }
+    async adminLapPhieuNhapKho(req, res) {
+        try {
+            const kq = await nghiepVu.adminLapPhieuNhapKho(req.body);
+            res.json({
+                success: true,
+                message: `Đã lập phiếu nhập kho #PN-${kq.receiptId} (${kq.itemCount} mặt hàng, +${kq.totalQty} SP, tổng chi ${kq.totalCost.toLocaleString('vi-VN')} ₫)!`,
+                data: kq
+            });
+        }
         catch (e) { res.status(400).json({ success: false, message: e.message }); }
     }
 
@@ -117,7 +124,7 @@ class DieuKhienCuaHang {
         catch (e) { res.status(400).json({ success: false, message: e.message }); }
     }
 
-    async adminCapNhatTrangThaiDon(req, res) {
+    async adminCapNhatTrangThaiHoaDon(req, res) {
         try {
             const kq = await nghiepVu.adminCapNhatTrangThaiHoaDon(req.params.id, req.body.status, req.body.employee_id);
             res.json({ success: true, message: `Đã cập nhật hóa đơn #${kq.invoiceCode} sang trạng thái [${req.body.status}]!`, data: kq });
@@ -186,18 +193,18 @@ class DieuKhienCuaHang {
         } catch (e) { res.status(400).json({ success: false, message: e.message }); }
     }
 
-    async themVaoGio(req, res) {
+    async themVaoGioHang(req, res) {
         try { res.json({ success: true, message: "Đã thêm vào giỏ hàng!", data: await nghiepVu.themVaoGioHang(req.body.user_id, req.body.product_id, req.body.quantity) }); }
         catch (e) { res.status(400).json({ success: false, message: e.message }); }
     }
 
-    async capNhatSoLuongGio(req, res) {
-        try { await nghiepVu.capNhatSoLuongGioHang(req.params.id, req.body.quantity); res.json({ success: true, message: "Đã cập nhật số lượng!" }); }
+    async capNhatSoLuongGioHang(req, res) {
+        try { await nghiepVu.capNhatSoLuongGioHang(req.params.id, req.body.quantity, req.customerUserId ?? null); res.json({ success: true, message: "Đã cập nhật số lượng!" }); }
         catch (e) { res.status(400).json({ success: false, message: e.message }); }
     }
 
-    async xoaMonGioHang(req, res) {
-        try { await nghiepVu.xoaMonKhoiGioHang(req.params.id); res.json({ success: true, message: "Đã xóa khỏi giỏ hàng!" }); }
+    async xoaMonKhoiGioHang(req, res) {
+        try { await nghiepVu.xoaMonKhoiGioHang(req.params.id, req.customerUserId ?? null); res.json({ success: true, message: "Đã xóa khỏi giỏ hàng!" }); }
         catch (e) { res.status(400).json({ success: false, message: e.message }); }
     }
 
@@ -212,7 +219,11 @@ class DieuKhienCuaHang {
     }
 
     async capNhatHoSoKhach(req, res) {
-        try { res.json({ success: true, message: "Cập nhật hồ sơ thành công!", user: await nghiepVu.khachCapNhatHoSo(req.params.id, req.body.full_name, req.body.phone, req.body.email, req.body.tax_code) }); }
+        try {
+            const user = await nghiepVu.khachCapNhatHoSo(req.params.id, req.body.full_name, req.body.phone, req.body.email, req.body.tax_code);
+            if (req.customerSession) req.customerSession.user = user;
+            res.json({ success: true, message: "Cập nhật hồ sơ thành công!", user });
+        }
         catch (e) { res.status(400).json({ success: false, message: e.message }); }
     }
 
@@ -223,7 +234,7 @@ class DieuKhienCuaHang {
 
     async datHangThanhToan(req, res) {
         try {
-            const kq = await nghiepVu.datHangVaTaoHoaDon(req.body.user_id || 0, req.body.customer_name, req.body.shipping_address, req.body.promo_code, req.body.payment_method, req.body.selected_cart_ids, req.body.guest_items, req.body.customer_phone);
+            const kq = await nghiepVu.datHangThanhToan(req.body.user_id || 0, req.body.customer_name, req.body.shipping_address, req.body.promo_code, req.body.payment_method, req.body.selected_cart_ids, req.body.guest_items, req.body.customer_phone);
             res.json({ success: true, message: `Đặt hàng thành công! Mã đơn #${kq.invoiceCode} (${kq.finalAmount.toLocaleString('vi-VN')} ₫). Cảm ơn quý khách đã mua sắm tại Điện Máy Việt!`, data: kq });
         } catch (e) { res.status(400).json({ success: false, message: e.message }); }
     }
@@ -233,12 +244,12 @@ class DieuKhienCuaHang {
         catch (e) { res.status(400).json({ success: false, message: e.message }); }
     }
 
-    async khachHuyDon(req, res) {
-        try { await nghiepVu.khachTuHuyDonHang(req.params.id, req.body.user_id || 0, req.body.invoice_code || ''); res.json({ success: true, message: "Đã hủy đơn hàng thành công!" }); }
+    async huyDonHang(req, res) {
+        try { await nghiepVu.huyDonHang(req.params.id, req.body.user_id || 0, req.body.invoice_code || ''); res.json({ success: true, message: "Đã hủy đơn hàng thành công!" }); }
         catch (e) { res.status(400).json({ success: false, message: e.message }); }
     }
 
-    async khachMuaLaiDon(req, res) {
+    async muaLaiDonHang(req, res) {
         try {
             const kq = await nghiepVu.muaLaiDonHang(req.params.id, req.body.user_id);
             const ghiChu = kq.skipped?.length ? ` (Bỏ qua hết hàng: ${kq.skipped.join(', ')})` : '';
@@ -246,14 +257,29 @@ class DieuKhienCuaHang {
         } catch (e) { res.status(400).json({ success: false, message: e.message }); }
     }
 
-    async khachGuiDanhGia(req, res) {
-        try { await nghiepVu.khachGuiDanhGia(req.body); res.json({ success: true, message: "Cảm ơn bạn đã gửi nhận xét đánh giá!" }); }
+    async guiDanhGiaSanPham(req, res) {
+        try { await nghiepVu.guiDanhGiaSanPham(req.body); res.json({ success: true, message: "Cảm ơn bạn đã gửi nhận xét đánh giá!" }); }
         catch (e) { res.status(400).json({ success: false, message: e.message }); }
     }
 
     async danhDauDaDocThongBao(req, res) {
-        try { await nghiepVu.danhDauDaDocThongBao(req.body.target_role, req.body.user_id); res.json({ success: true }); }
+        try { await nghiepVu.danhDauDaDocThongBao(req.body.target_role, req.body.user_id, req.body.guest_codes || []); res.json({ success: true }); }
         catch (e) { res.status(400).json({ success: false, message: e.message }); }
+    }
+
+    async timKiemSanPham(req, res) {
+        try {
+            const kq = await nghiepVu.timKiemNangCaoBangSQL('products', req.query.q || '', {
+                sort: req.query.sort || 'newest',
+                logic: req.query.logic || 'AND',
+                categories: req.query.categories || '',
+                minPrice: req.query.minPrice,
+                maxPrice: req.query.maxPrice,
+                minStock: req.query.minStock,
+                priceZero: req.query.priceZero
+            });
+            res.json({ success: true, data: kq });
+        } catch (e) { res.status(400).json({ success: false, message: e.message }); }
     }
 }
 

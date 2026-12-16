@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
@@ -21,19 +22,11 @@ namespace DienMayVietApp
 {
     public partial class MainWindow : Window
     {
-        private readonly HttpClient _http = new() { BaseAddress = new Uri("http://localhost:3000") };
+        private readonly CookieContainer _cookieContainer = new();
+        private readonly HttpClient _http;
         private readonly JsonSerializerOptions _jsonOpts = new() { PropertyNameCaseInsensitive = true };
 
-        private UserModel _currentUser = new()
-        {
-            user_id = 2,
-            username = "khachhang1",
-            full_name = "Lê Nguyễn Phú Hải",
-            email = "phuhai.le@gmail.com",
-            phone = "0988777666",
-            tax_code = "8012345002",
-            role = "Customer"
-        };
+        private UserModel _currentUser = null;
 
         private List<ProductModel> _cachedProducts = new();
         private List<CartItemModel> _cachedCart = new();
@@ -64,6 +57,13 @@ namespace DienMayVietApp
         private int _detailQty = 1;
         private int _lastTopNotifId = -1;
         private string _currentView = "Shop";
+        private string _snapProducts = "";
+        private string _snapPromos = "";
+        private string _snapCart = "";
+        private string _snapNotifs = "";
+        private string _snapOrders = "";
+        private string _snapAddresses = "";
+        private string _snapReviews = "";
 
         private DispatcherTimer _syncTimer;
 
@@ -77,6 +77,10 @@ namespace DienMayVietApp
 
         public MainWindow()
         {
+            _http = new HttpClient(new HttpClientHandler { UseCookies = true, CookieContainer = _cookieContainer })
+            {
+                BaseAddress = new Uri("http://localhost:3000")
+            };
             InitializeComponent();
             BuildCategoryFilterChips();
             BuildOrderFilterPills();
@@ -85,13 +89,31 @@ namespace DienMayVietApp
             {
                 UpdateResponsiveGridColumns();
                 await EnsureBackendServerRunningAsync();
+                await AuthenticateDefaultDemoUserAsync();
                 UpdateAuthUIState();
                 await LoadAppDataAsync();
 
                 _syncTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
-                _syncTimer.Tick += async (ts, te) => await LoadAppDataAsync();
+                _syncTimer.Tick += async (ts, te) => await LoadAppDataAsync(true);
                 _syncTimer.Start();
             };
+        }
+
+        private async Task AuthenticateDefaultDemoUserAsync()
+        {
+            try
+            {
+                var payload = new { username = "khachhang1", password = "123456", required_role = "Customer" };
+                var res = await _http.PostAsync("/api/auth/login", new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json"));
+                if (!res.IsSuccessStatusCode) return;
+                string json = await res.Content.ReadAsStringAsync();
+                using var doc = JsonDocument.Parse(json);
+                if (doc.RootElement.TryGetProperty("success", out var ok) && ok.GetBoolean() && doc.RootElement.TryGetProperty("user", out var uEl))
+                {
+                    _currentUser = JsonSerializer.Deserialize<UserModel>(uEl.GetRawText(), _jsonOpts);
+                }
+            }
+            catch { }
         }
 
         private void Window_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateResponsiveGridColumns();
@@ -113,7 +135,7 @@ namespace DienMayVietApp
         {
             try
             {
-                var res = await _http.GetAsync("/api/app/data/2");
+                var res = await _http.GetAsync("/api/app/data/0");
                 if (res.IsSuccessStatusCode) return;
             }
             catch
@@ -251,7 +273,7 @@ namespace DienMayVietApp
             BtnNavAccount.Style = viewName == "Account" ? primaryStyle : outlineStyle;
 
             UpdateQuickReturnInvoiceBar();
-            if (viewName == "Notifs") _ = MarkNotificationsReadAsync();
+            if (viewName == "Notifs") _ = DanhDauDaDocThongBaoAsync();
         }
 
         private void UpdateQuickReturnInvoiceBar()
@@ -326,6 +348,7 @@ namespace DienMayVietApp
 
         private async void BtnLogout_Click(object sender, RoutedEventArgs e)
         {
+            try { await _http.PostAsync("/api/app/logout", new StringContent("{}", Encoding.UTF8, "application/json")); } catch { }
             _currentUser = null;
             _selectedOrder = null;
             _activeOrderStatusFilter = "ALL";
@@ -358,10 +381,19 @@ namespace DienMayVietApp
             SwitchView("Shop");
         }
 
+        private bool IsUserInteractingWithInput()
+        {
+            var focused = Keyboard.FocusedElement;
+            if (focused is TextBox || focused is PasswordBox || focused is ComboBox) return true;
+            if (CboCheckoutAddress != null && CboCheckoutAddress.IsDropDownOpen) return true;
+            if (OverlayVoucherPicker != null && OverlayVoucherPicker.Visibility == Visibility.Visible) return true;
+            return false;
+        }
+
         // ==============================================================================
         // NẠP DỮ LIỆU ĐỒNG BỘ VỚI CSDL
         // ==============================================================================
-        private async Task LoadAppDataAsync()
+        private async Task LoadAppDataAsync(bool isBackground = false)
         {
             try
             {
@@ -370,6 +402,12 @@ namespace DienMayVietApp
                     ? "?guestCodes=" + Uri.EscapeDataString(string.Join(",", _guestInvoiceCodes))
                     : "";
                 var res = await _http.GetAsync($"/api/app/data/{uid}{guestQuery}");
+                if (res.StatusCode == HttpStatusCode.Unauthorized && _currentUser != null)
+                {
+                    _currentUser = null;
+                    UpdateAuthUIState();
+                    res = await _http.GetAsync("/api/app/data/0");
+                }
                 if (!res.IsSuccessStatusCode) return;
 
                 string json = await res.Content.ReadAsStringAsync();
@@ -429,22 +467,61 @@ namespace DienMayVietApp
                 BtnNavWishlist.Content = $"❤️ Yêu thích ({wishCount})";
                 UpdateQuickReturnInvoiceBar();
 
-                RenderVoucherStrip();
-                FilterAndRenderProducts();
-                RenderWishlistCards();
-                RenderCartAndCheckout();
-                RenderNotifications();
-                RenderOrdersView();
-                RenderAddressesView();
+                string sProducts = JsonSerializer.Serialize(_cachedProducts);
+                string sPromos = JsonSerializer.Serialize(new { _cachedCampaigns, _cachedPromos });
+                string sCart = JsonSerializer.Serialize(_cachedCart);
+                string sNotifs = JsonSerializer.Serialize(_cachedNotifs);
+                string sOrders = JsonSerializer.Serialize(_cachedOrders);
+                string sAddresses = JsonSerializer.Serialize(_cachedAddresses);
+                string sReviews = JsonSerializer.Serialize(_cachedReviews);
+                bool busy = isBackground && IsUserInteractingWithInput();
 
-                if (_currentView == "Detail" && _detailProduct != null)
+                // Khi đồng bộ nền (isBackground=true): CHỈ render lại phần thật sự thay đổi, KHÔNG reset input/ComboBox/scroll!
+                if (!isBackground || sPromos != _snapPromos)
                 {
+                    _snapPromos = sPromos;
+                    RenderVoucherStrip();
+                }
+                if (!isBackground || (sProducts != _snapProducts && !busy))
+                {
+                    _snapProducts = sProducts;
+                    TimKiemSanPham();
+                    RenderWishlistCards();
+                }
+                if (!isBackground || (sCart != _snapCart && !busy))
+                {
+                    _snapCart = sCart;
+                    RenderCartAndCheckout();
+                }
+                if (!isBackground || sNotifs != _snapNotifs)
+                {
+                    _snapNotifs = sNotifs;
+                    RenderNotifications();
+                }
+                if (!isBackground || (sOrders != _snapOrders && !busy))
+                {
+                    _snapOrders = sOrders;
+                    RenderOrdersView();
+                }
+                if (!isBackground || (sAddresses != _snapAddresses && !busy))
+                {
+                    _snapAddresses = sAddresses;
+                    RenderAddressesView();
+                }
+
+                if (_currentView == "Detail" && _detailProduct != null && (!isBackground || sReviews != _snapReviews))
+                {
+                    _snapReviews = sReviews;
                     var fresh = _cachedProducts.FirstOrDefault(p => p.product_id == _detailProduct.product_id);
                     if (fresh != null)
                     {
                         _detailProduct = fresh;
                         RenderDetailReviews(fresh.product_id);
                     }
+                }
+                else if (!isBackground)
+                {
+                    _snapReviews = sReviews;
                 }
             }
             catch { }
@@ -482,7 +559,7 @@ namespace DienMayVietApp
             return "NO_CONDITION";
         }
 
-        private (bool ok, double discount, string hint) EvaluatePromoForItems(PromotionModel pr, List<CartItemModel> selectedItems)
+        private (bool ok, double discount, string hint) TinhTienGiamVoucher(PromotionModel pr, List<CartItemModel> selectedItems)
         {
             double subtotal = selectedItems.Sum(i => i.price * i.quantity);
             if (pr == null)
@@ -491,6 +568,12 @@ namespace DienMayVietApp
             if (subtotal <= 0)
                 return (false, 0, $"Đã chọn mã {pr.promo_code} (-{pr.discount_percent}%). Tích chọn sản phẩm bên trái để tính giảm giá.");
 
+            if (pr.usage_limit > 0 && pr.used_order_count >= pr.usage_limit)
+                return (false, 0, $"Mã {pr.promo_code} đã hết lượt sử dụng ({pr.used_order_count}/{pr.usage_limit}).");
+
+            double CapDisc(double raw) => pr.max_discount_amount > 0 ? Math.Min(raw, pr.max_discount_amount) : raw;
+            string capNote = pr.max_discount_amount > 0 ? $" (tối đa {Vnd(pr.max_discount_amount)})" : "";
+
             string pType = GetNormalizedPromoType(pr);
             if (pType == "COMBO_QTY")
             {
@@ -498,8 +581,8 @@ namespace DienMayVietApp
                 int curQ = selectedItems.Sum(i => i.quantity);
                 if (curQ < minQ)
                     return (false, 0, $"Mã {pr.promo_code} yêu cầu mua gộp tối thiểu {minQ} sản phẩm (hiện chọn {curQ} SP).");
-                double comboDisc = Math.Round(subtotal * pr.discount_percent / 100.0);
-                return (true, comboDisc, $"✓ Đủ Combo >= {minQ} sản phẩm: Giảm {Vnd(comboDisc)}");
+                double comboDisc = CapDisc(Math.Round(subtotal * pr.discount_percent / 100.0));
+                return (true, comboDisc, $"✓ Đủ Combo >= {minQ} sản phẩm: Giảm {Vnd(comboDisc)}{capNote}");
             }
 
             if (pType == "PRODUCT")
@@ -522,8 +605,8 @@ namespace DienMayVietApp
                     return (false, 0, $"Mã {pr.promo_code} chỉ áp dụng cho {targetName}. Giỏ đã chọn chưa có sản phẩm phù hợp.");
 
                 double eligSum = matched.Sum(i => i.price * i.quantity);
-                double disc = Math.Round(eligSum * pr.discount_percent / 100.0);
-                return (true, disc, $"✓ Áp dụng mã {pr.promo_code} ({targetName}): Giảm {Vnd(disc)}");
+                double disc = CapDisc(Math.Round(eligSum * pr.discount_percent / 100.0));
+                return (true, disc, $"✓ Áp dụng mã {pr.promo_code} ({targetName}): Giảm {Vnd(disc)}{capNote}");
             }
 
             if (pType == "ORDER_TOTAL" && pr.min_order_value > 0)
@@ -533,11 +616,11 @@ namespace DienMayVietApp
                     double missing = pr.min_order_value - subtotal;
                     return (false, 0, $"Mã {pr.promo_code} áp dụng cho đơn từ {Vnd(pr.min_order_value)}. Cần chọn thêm {Vnd(missing)}.");
                 }
-                double disc = Math.Round(subtotal * pr.discount_percent / 100.0);
-                return (true, disc, $"✓ Đủ điều kiện đơn từ {Vnd(pr.min_order_value)}: Giảm {Vnd(disc)}");
+                double disc = CapDisc(Math.Round(subtotal * pr.discount_percent / 100.0));
+                return (true, disc, $"✓ Đủ điều kiện đơn từ {Vnd(pr.min_order_value)}: Giảm {Vnd(disc)}{capNote}");
             }
 
-            double freeDisc = Math.Round(subtotal * pr.discount_percent / 100.0);
+            double freeDisc = CapDisc(Math.Round(subtotal * pr.discount_percent / 100.0));
             return (true, freeDisc, $"✓ Áp dụng thành công mã không điều kiện {pr.promo_code}: Giảm {Vnd(freeDisc)}");
         }
 
@@ -774,7 +857,7 @@ namespace DienMayVietApp
                         _isUpdatingUi = false;
                     }
                     BuildCategoryFilterChips();
-                    FilterAndRenderProducts();
+                    TimKiemSanPham();
                 };
                 CategoryChipsPanel.Children.Add(btn);
             }
@@ -827,7 +910,7 @@ namespace DienMayVietApp
                     bd.AppendChild(cp2);
                     tpl.VisualTree = bd;
                     b.Template = tpl;
-                    b.Click += (s, e) => { onClick(); FilterAndRenderProducts(); };
+                    b.Click += (s, e) => { onClick(); TimKiemSanPham(); };
                     QuickPresetsPanel.Children.Add(b);
                 }
 
@@ -873,11 +956,11 @@ namespace DienMayVietApp
                 _activeCategory = "";
                 BuildCategoryFilterChips();
             }
-            FilterAndRenderProducts();
+            TimKiemSanPham();
         }
 
-        private void TxtSearch_TextChanged(object sender, TextChangedEventArgs e) => FilterAndRenderProducts();
-        private void CboSortProducts_SelectionChanged(object sender, SelectionChangedEventArgs e) => FilterAndRenderProducts();
+        private void TxtSearch_TextChanged(object sender, TextChangedEventArgs e) => TimKiemSanPham();
+        private void CboSortProducts_SelectionChanged(object sender, SelectionChangedEventArgs e) => TimKiemSanPham();
         private void BtnClearSearch_Click(object sender, RoutedEventArgs e)
         {
             _isUpdatingUi = true;
@@ -893,10 +976,10 @@ namespace DienMayVietApp
             if (CboAdvLogicMode != null) CboAdvLogicMode.SelectedIndex = 0;
             _isUpdatingUi = false;
             BuildCategoryFilterChips();
-            FilterAndRenderProducts();
+            TimKiemSanPham();
         }
 
-        private void FilterAndRenderProducts()
+        private void TimKiemSanPham()
         {
             if (ProductCardsGrid == null) return;
             string rawQuery = (TxtSearch.Text ?? "").Trim();
@@ -1200,7 +1283,7 @@ namespace DienMayVietApp
             btnAdd.Click += async (s, e) =>
             {
                 e.Handled = true;
-                await AddToCartAsync(p.product_id, 1, false);
+                await ThemVaoGioHangAsync(p.product_id, 1, false);
             };
             Grid.SetColumn(btnAdd, 0);
 
@@ -1215,7 +1298,7 @@ namespace DienMayVietApp
             btnBuyNow.Click += async (s, e) =>
             {
                 e.Handled = true;
-                await AddToCartAsync(p.product_id, 1, true);
+                await ThemVaoGioHangAsync(p.product_id, 1, true);
             };
             Grid.SetColumn(btnBuyNow, 2);
 
@@ -1361,12 +1444,12 @@ namespace DienMayVietApp
         private async void BtnDetailAddCart_Click(object sender, RoutedEventArgs e)
         {
             CommitDetailQtyInput();
-            if (_detailProduct != null) await AddToCartAsync(_detailProduct.product_id, _detailQty, false);
+            if (_detailProduct != null) await ThemVaoGioHangAsync(_detailProduct.product_id, _detailQty, false);
         }
 
         private async void BtnDetailBuyNow_Click(object sender, RoutedEventArgs e)
         {
-            if (_detailProduct != null) await AddToCartAsync(_detailProduct.product_id, _detailQty, true);
+            if (_detailProduct != null) await ThemVaoGioHangAsync(_detailProduct.product_id, _detailQty, true);
         }
 
         private async void BtnDetailWishlist_Click(object sender, RoutedEventArgs e)
@@ -1397,11 +1480,24 @@ namespace DienMayVietApp
                 comment
             };
             var res = await _http.PostAsync("/api/app/reviews", new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json"));
+            string revJson = await res.Content.ReadAsStringAsync();
             if (res.IsSuccessStatusCode)
             {
                 TxtReviewComment.Text = "";
                 ShowToast("⭐ Cảm ơn bạn đã gửi đánh giá sản phẩm!");
-                await LoadAppDataAsync();
+                await LoadAppDataAsync(false);
+            }
+            else
+            {
+                string errMsg = "Không thể gửi đánh giá sản phẩm.";
+                try
+                {
+                    using var doc = JsonDocument.Parse(revJson);
+                    if (doc.RootElement.TryGetProperty("message", out var m)) errMsg = m.GetString() ?? errMsg;
+                }
+                catch { }
+                ShowToast(errMsg, true);
+                if (res.StatusCode == HttpStatusCode.Unauthorized) OpenAuthDialog(false);
             }
         }
 
@@ -1440,7 +1536,7 @@ namespace DienMayVietApp
         // ==============================================================================
         // GIỎ HÀNG & THANH TOÁN SHOPEE-STYLE (CHỌN TỪNG MÓN / TÁCH ĐƠN / VỀ TRANG MUA SẮM)
         // ==============================================================================
-        private async Task AddToCartAsync(int productId, int quantity, bool goToCart)
+        private async Task ThemVaoGioHangAsync(int productId, int quantity, bool goToCart)
         {
             var prod = _cachedProducts.FirstOrDefault(p => p.product_id == productId);
             if (prod == null || prod.price <= 0 || prod.stock_quantity <= 0)
@@ -1658,7 +1754,7 @@ namespace DienMayVietApp
                 };
                 var qtyStack = new StackPanel { Orientation = Orientation.Horizontal };
                 var btnMinus = new Button { Content = "−", Width = 28, Height = 28, Background = Brushes.Transparent, BorderThickness = new Thickness(0), FontWeight = FontWeights.Bold, Cursor = Cursors.Hand };
-                btnMinus.Click += async (s, e) => await UpdateCartQtyAsync(c.cart_id, c.quantity - 1);
+                btnMinus.Click += async (s, e) => await CapNhatSoLuongGioHangAsync(c.cart_id, c.quantity - 1);
                 var txtQty = new TextBox
                 {
                     Text = c.quantity.ToString(),
@@ -1683,13 +1779,13 @@ namespace DienMayVietApp
                         ShowToast($"Kho chỉ còn {c.stock_quantity} sản phẩm \"{c.product_name}\"!", true);
                         val = c.stock_quantity;
                     }
-                    if (val != c.quantity) await UpdateCartQtyAsync(c.cart_id, val);
+                    if (val != c.quantity) await CapNhatSoLuongGioHangAsync(c.cart_id, val);
                     else txtQty.Text = val.ToString();
                 }
                 txtQty.LostFocus += async (s, e) => await CommitCartQtyAsync();
                 txtQty.KeyDown += async (s, e) => { if (e.Key == Key.Enter) { await CommitCartQtyAsync(); Keyboard.ClearFocus(); } };
                 var btnPlus = new Button { Content = "+", Width = 28, Height = 28, Background = Brushes.Transparent, BorderThickness = new Thickness(0), FontWeight = FontWeights.Bold, Cursor = Cursors.Hand };
-                btnPlus.Click += async (s, e) => await UpdateCartQtyAsync(c.cart_id, c.quantity + 1);
+                btnPlus.Click += async (s, e) => await CapNhatSoLuongGioHangAsync(c.cart_id, c.quantity + 1);
                 qtyStack.Children.Add(btnMinus);
                 qtyStack.Children.Add(txtQty);
                 qtyStack.Children.Add(btnPlus);
@@ -1720,7 +1816,7 @@ namespace DienMayVietApp
                     Cursor = Cursors.Hand,
                     VerticalAlignment = VerticalAlignment.Center
                 };
-                btnDel.Click += async (s, e) => await DeleteCartItemAsync(c.cart_id);
+                btnDel.Click += async (s, e) => await XoaMonKhoiGioHangAsync(c.cart_id);
                 Grid.SetColumn(btnDel, 5);
 
                 grid.Children.Add(chk);
@@ -1809,9 +1905,9 @@ namespace DienMayVietApp
                 _selectedVoucherCode = "";
             }
 
-            int eligibleCnt = _cachedPromos.Count(p => EvaluatePromoForItems(p, selectedItems).ok);
+            int eligibleCnt = _cachedPromos.Count(p => TinhTienGiamVoucher(p, selectedItems).ok);
             var activePr = string.IsNullOrEmpty(_selectedVoucherCode) ? null : _cachedPromos.FirstOrDefault(p => p.promo_code == _selectedVoucherCode);
-            var ev = EvaluatePromoForItems(activePr, selectedItems);
+            var ev = TinhTienGiamVoucher(activePr, selectedItems);
 
             if (TxtSelectedVoucherBar != null)
             {
@@ -1864,7 +1960,7 @@ namespace DienMayVietApp
                 return;
             }
             var selectedItems = _cachedCart.Where(i => _selectedCartIds.Contains(i.cart_id)).ToList();
-            var ev = EvaluatePromoForItems(found, selectedItems);
+            var ev = TinhTienGiamVoucher(found, selectedItems);
             if (!ev.ok)
             {
                 ShowToast(ev.hint, true);
@@ -1940,7 +2036,7 @@ namespace DienMayVietApp
                 if (_vpTypeFilter == "PRODUCT" && pt != "PRODUCT") return false;
                 if (_vpTypeFilter == "COMBO" && pt != "COMBO_QTY" && pt != "NO_CONDITION") return false;
                 return true;
-            }).Select(pr => (pr, ev: EvaluatePromoForItems(pr, selectedItems)))
+            }).Select(pr => (pr, ev: TinhTienGiamVoucher(pr, selectedItems)))
               .OrderByDescending(x => x.ev.ok)
               .ThenByDescending(x => x.ev.discount)
               .ThenByDescending(x => x.pr.discount_percent)
@@ -2087,7 +2183,7 @@ namespace DienMayVietApp
                 ? _cachedPromos.FirstOrDefault(x => x.promo_code == _selectedVoucherCode)
                 : null;
 
-            var ev = EvaluatePromoForItems(pr, selectedItems);
+            var ev = TinhTienGiamVoucher(pr, selectedItems);
             double discount = ev.discount;
             TxtVoucherHint.Text = ev.hint;
             TxtVoucherHint.Foreground = pr == null ? MutedTextBrush : (ev.ok ? GreenDarkBrush : RedAccentBrush);
@@ -2103,11 +2199,11 @@ namespace DienMayVietApp
             }
         }
 
-        private async Task UpdateCartQtyAsync(int cartId, int newQty)
+        private async Task CapNhatSoLuongGioHangAsync(int cartId, int newQty)
         {
             if (newQty <= 0)
             {
-                await DeleteCartItemAsync(cartId);
+                await XoaMonKhoiGioHangAsync(cartId);
                 return;
             }
             if (cartId < 0)
@@ -2126,11 +2222,20 @@ namespace DienMayVietApp
                 return;
             }
             var payload = new { quantity = newQty };
-            await _http.PutAsync($"/api/app/cart/{cartId}", new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json"));
+            var res = await _http.PutAsync($"/api/app/cart/{cartId}", new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json"));
+            if (!res.IsSuccessStatusCode)
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
+                    if (doc.RootElement.TryGetProperty("message", out var m)) ShowToast(m.GetString() ?? "Không thể cập nhật số lượng!", true);
+                }
+                catch { }
+            }
             await LoadAppDataAsync();
         }
 
-        private async Task DeleteCartItemAsync(int cartId)
+        private async Task XoaMonKhoiGioHangAsync(int cartId)
         {
             _selectedCartIds.Remove(cartId);
             _uncheckedCartIds.Remove(cartId);
@@ -2145,7 +2250,7 @@ namespace DienMayVietApp
         }
 
         // THANH TOÁN KHÔNG CẦN LOGIN + TÁCH ĐƠN -> THÔNG BÁO NHẤP NHÁY -> QUAY VỀ TRANG MUA SẮM
-        private async void BtnCheckoutSubmit_Click(object sender, RoutedEventArgs e)
+        private async void DatHangThanhToan_Click(object sender, RoutedEventArgs e)
         {
             if (_cachedCart.Count == 0)
             {
@@ -2317,9 +2422,9 @@ namespace DienMayVietApp
             }
         }
 
-        private async void BtnMarkNotifsRead_Click(object sender, RoutedEventArgs e) => await MarkNotificationsReadAsync();
+        private async void BtnMarkNotifsRead_Click(object sender, RoutedEventArgs e) => await DanhDauDaDocThongBaoAsync();
 
-        private async Task MarkNotificationsReadAsync()
+        private async Task DanhDauDaDocThongBaoAsync()
         {
             if (_currentUser == null) return;
             var payload = new { target_role = "Customer", user_id = _currentUser.user_id };
@@ -2619,7 +2724,7 @@ window.onload = () => setTimeout(savePdf, 350);
             }
         }
 
-        private async void BtnReorderMyOrder_Click(object sender, RoutedEventArgs e)
+        private async void MuaLaiDonHang_Click(object sender, RoutedEventArgs e)
         {
             if (_selectedOrder == null || _currentUser == null) return;
             var payload = new { user_id = _currentUser.user_id };
@@ -2654,7 +2759,7 @@ window.onload = () => setTimeout(savePdf, 350);
             }
         }
 
-        private async void BtnCancelMyOrder_Click(object sender, RoutedEventArgs e)
+        private async void HuyDonHang_Click(object sender, RoutedEventArgs e)
         {
             if (_selectedOrder == null) return;
             var payload = new { user_id = _currentUser?.user_id ?? 0, invoice_code = _selectedOrder.invoice_code };

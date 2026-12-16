@@ -81,6 +81,10 @@ namespace DienMayVietApp
         public string target_category { get; set; } = "";
         public int target_product_id { get; set; }
         public string target_product_name { get; set; } = "";
+        public int usage_limit { get; set; }
+        public double max_discount_amount { get; set; }
+        public int per_user_limit { get; set; }
+        public int used_order_count { get; set; }
         public List<PromoDetailModel> details { get; set; } = new();
     }
 

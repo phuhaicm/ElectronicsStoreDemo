@@ -1,5 +1,6 @@
 const sqlite3 = require('sqlite3').verbose();
 const path = require('path');
+const { isHashedPassword, hashPassword } = require('./passwordUtil');
 
 /**
  * ======================================================================================
@@ -148,6 +149,9 @@ db.serialize(() => {
     db.run(`ALTER TABLE promotions ADD COLUMN target_category TEXT DEFAULT ''`, () => {});
     db.run(`ALTER TABLE promotions ADD COLUMN target_product_id INTEGER DEFAULT 0`, () => {});
     db.run(`ALTER TABLE promotions ADD COLUMN target_product_name TEXT DEFAULT ''`, () => {});
+    db.run(`ALTER TABLE promotions ADD COLUMN usage_limit INTEGER DEFAULT 0`, () => {});
+    db.run(`ALTER TABLE promotions ADD COLUMN max_discount_amount REAL DEFAULT 0`, () => {});
+    db.run(`ALTER TABLE promotions ADD COLUMN per_user_limit INTEGER DEFAULT 0`, () => {});
 
     // [SCHEMA-09B] Chi tiết khuyến mãi theo sản phẩm (promotion_details - SubForm của promotions)
     db.run(`CREATE TABLE IF NOT EXISTS promotion_details (
@@ -246,6 +250,14 @@ db.serialize(() => {
         order_code TEXT DEFAULT '',
         is_read INTEGER DEFAULT 0,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )`);
+
+    // [SCHEMA-14B] Trạng thái đã đọc thông báo chung theo từng tài khoản (tránh khách A đọc làm mất chưa đọc của khách B)
+    db.run(`CREATE TABLE IF NOT EXISTS notification_reads (
+        user_id INTEGER NOT NULL,
+        notif_id INTEGER NOT NULL,
+        read_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (user_id, notif_id)
     )`);
 
     // [SCHEMA-15] Đánh giá và nhận xét sản phẩm (product_reviews)
@@ -834,6 +846,16 @@ db.serialize(() => {
     // 13. Đồng bộ MST VAT cá nhân riêng cho từng tài khoản và hóa đơn (phân biệt MST cửa hàng 0316889922 vs MST riêng từng khách)
     db.run(`UPDATE users SET tax_code = CASE WHEN role = 'Admin' THEN '0316889922' ELSE printf('8012345%03d', user_id) END WHERE COALESCE(tax_code, '') = '' OR (role = 'Customer' AND tax_code = '0316889922')`);
     db.run(`UPDATE invoices SET tax_code = COALESCE((SELECT NULLIF(u.tax_code, '') FROM users u WHERE u.user_id = invoices.user_id), 'Khách lẻ (Cá nhân)') WHERE tax_code = '0316889922' OR COALESCE(tax_code, '') = ''`);
+
+    // 14. Tự động băm (scrypt) mọi mật khẩu văn bản thuần cũ trong bảng users (bảo mật mật khẩu tại DB)
+    db.all("SELECT user_id, password FROM users", (err, rows) => {
+        if (err || !Array.isArray(rows)) return;
+        for (const u of rows) {
+            if (u && u.password && !isHashedPassword(u.password)) {
+                db.run("UPDATE users SET password = ? WHERE user_id = ?", [hashPassword(u.password), u.user_id]);
+            }
+        }
+    });
 });
 
 module.exports = db;

@@ -503,7 +503,7 @@
                                 </StackPanel>
                             </Border>
 
-                            <Button x:Name="BtnCheckoutSubmit" Content="✓ Xác Nhận Đặt Hàng &amp; Tiếp Tục Mua Sắm" Style="{StaticResource AccentButton}" Height="46" FontSize="14" Click="BtnCheckoutSubmit_Click"/>
+                            <Button x:Name="BtnCheckoutSubmit" Content="✓ Xác Nhận Đặt Hàng &amp; Tiếp Tục Mua Sắm" Style="{StaticResource AccentButton}" Height="46" FontSize="14" Click="DatHangThanhToan_Click"/>
                         </StackPanel>
                     </Border>
                 </Grid>
@@ -601,8 +601,8 @@
 
                             <StackPanel>
                                 <Button x:Name="BtnExportOrderPdf" Content="📄 Xuất File PDF / In Hóa Đơn Này" Style="{StaticResource OutlineButton}" Height="38" Margin="0,0,0,8" Visibility="Collapsed" Click="BtnExportOrderPdf_Click"/>
-                                <Button x:Name="BtnReorderMyOrder" Content="🔄 Mua Lại Đơn Hàng Này" Style="{StaticResource PrimaryPillButton}" Height="40" Margin="0,0,0,8" Visibility="Collapsed" Click="BtnReorderMyOrder_Click"/>
-                                <Button x:Name="BtnCancelMyOrder" Content="✕ Hủy Đơn Hàng Này" Style="{StaticResource AccentButton}" Visibility="Collapsed" Click="BtnCancelMyOrder_Click"/>
+                                <Button x:Name="BtnReorderMyOrder" Content="🔄 Mua Lại Đơn Hàng Này" Style="{StaticResource PrimaryPillButton}" Height="40" Margin="0,0,0,8" Visibility="Collapsed" Click="MuaLaiDonHang_Click"/>
+                                <Button x:Name="BtnCancelMyOrder" Content="✕ Hủy Đơn Hàng Này" Style="{StaticResource AccentButton}" Visibility="Collapsed" Click="HuyDonHang_Click"/>
                             </StackPanel>
                         </StackPanel>
                     </StackPanel>

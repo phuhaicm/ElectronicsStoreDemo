@@ -1,4 +1,13 @@
 const khoSQL = require('../DAL/storeDAL');
+const { hashPassword, verifyPassword } = require('../DAL/passwordUtil');
+
+const CHUYEN_TRANG_THAI_HOP_LE = {
+    'Chờ xác nhận': ['Đã xác nhận', 'Đang giao hàng', 'Hoàn thành', 'Đã hủy'],
+    'Đã xác nhận': ['Đang giao hàng', 'Hoàn thành', 'Đã hủy'],
+    'Đang giao hàng': ['Hoàn thành', 'Đã hủy'],
+    'Hoàn thành': [],
+    'Đã hủy': []
+};
 
 /**
  * ======================================================================================
@@ -11,10 +20,10 @@ const khoSQL = require('../DAL/storeDAL');
  *  1. dangNhap / taoTaiKhoanNguoiDung     -> Kiểm tra tài khoản, SĐT, mật khẩu
  *  2. layDuLieuQuanTriDayDu               -> Tổng hợp dữ liệu trang Admin
  *  3. layDuLieuCuaHangKhachHang           -> Tổng hợp dữ liệu cho Web Mua Hàng, Mobile & WPF App
- *  4. tinhTienGiamKhuyenMai               -> Kiểm tra & tính tiền giảm cho 3 kiểu Voucher
- *  5. datHangVaTaoHoaDon                  -> Đặt hàng (có/không login), trừ tồn kho (-SL), lưu Master-Detail
+ *  4. tinhTienGiamVoucher               -> Kiểm tra & tính tiền giảm cho 3 kiểu Voucher
+ *  5. datHangThanhToan                  -> Đặt hàng (có/không login), trừ tồn kho (-SL), lưu Master-Detail
  *  6. adminCapNhatTrangThaiHoaDon         -> Duyệt đơn C1, chuyển trạng thái 1 chiều, hủy đơn hoàn tồn kho (+SL)
- *  7. khachTuHuyDonHang                   -> Khách hủy đơn khi Chờ xác nhận & tự hoàn tồn kho (+SL)
+ *  7. huyDonHang                   -> Khách hủy đơn khi Chờ xác nhận & tự hoàn tồn kho (+SL)
  *  8. adminLapPhieuNhapKho                -> Nhập kho cộng tồn (+SL), kiểm tra Giá bán > Giá nhập
  *  9. layBaoCaoThongKeSQL                 -> Gọi toàn bộ 10 hàm SQL thống kê (Tháng/Quý/Năm, Nhập-Bán-Tồn, KH, NV)
  * 10. timKiemNangCaoBangSQL               -> Biên dịch Bộ lọc nâng cao (AND / OR / >= / <= / HAVING) thành SQL thật
@@ -101,7 +110,8 @@ class NghiepVuCuaHang {
 
         const diaChi = (duLieu.default_address || duLieu.address || '').trim();
         const mstCaNhan = String(duLieu.tax_code || '').trim() || (vaiTro === 'Admin' ? '0316889922' : ('80' + String(Date.now()).slice(-8)));
-        const kq = await khoSQL.themTaiKhoanMoi(username.trim(), password.trim(), full_name.trim(), (email || '').trim(), sdtSach, vaiTro, diaChi, mstCaNhan);
+        const matKhauDaBam = hashPassword(String(password).trim());
+        const kq = await khoSQL.themTaiKhoanMoi(username.trim(), matKhauDaBam, full_name.trim(), (email || '').trim(), sdtSach, vaiTro, diaChi, mstCaNhan);
 
         if (vaiTro === 'Customer' && diaChi !== '') {
             await khoSQL.themDiaChiMoi(kq.lastID, full_name.trim(), sdtSach, diaChi, 'Địa chỉ mặc định');
@@ -156,11 +166,14 @@ class NghiepVuCuaHang {
         ganSubForm(imports, importDetails, 'receipt_id');
         ganSubForm(promotions, promotionDetails, 'promo_code');
 
-        const donHopLe = orders.filter(o => o.status !== 'Đã hủy');
+        const donHoanThanh = orders.filter(o => o.status === 'Hoàn thành');
+        const donDangXuLy = orders.filter(o => ['Chờ xác nhận', 'Đã xác nhận', 'Đang giao hàng'].includes(o.status));
         const currentYear = new Date().getFullYear();
 
-        const totalRevenue = donHopLe.reduce((s, o) => s + (Number(o.final_amount) || 0), 0);
-        const totalDiscount = donHopLe.reduce((s, o) => s + (Number(o.discount_amount) || 0), 0);
+        const totalRevenue = donHoanThanh.reduce((s, o) => s + (Number(o.final_amount) || 0), 0);
+        const totalDiscount = donHoanThanh.reduce((s, o) => s + (Number(o.discount_amount) || 0), 0);
+        const processingRevenue = donDangXuLy.reduce((s, o) => s + (Number(o.final_amount) || 0), 0);
+        const processingOrdersCount = donDangXuLy.length;
         const totalImportCost = imports.reduce((s, i) => s + (Number(i.total_cost) || 0), 0);
         const totalStock = products.reduce((s, p) => s + (Number(p.stock_quantity) || 0), 0);
         const totalInventoryValue = products.reduce((s, p) => s + ((Number(p.price) || 0) * (Number(p.stock_quantity) || 0)), 0);
@@ -173,7 +186,7 @@ class NghiepVuCuaHang {
         ]);
 
         return {
-            currentYear, totalRevenue, totalDiscount, totalImportCost, totalInventoryValue,
+            currentYear, totalRevenue, totalDiscount, processingRevenue, processingOrdersCount, totalImportCost, totalInventoryValue,
             totalStock, pendingOrdersCount,
             threeYearStats, productImportSalesStats,
             products, users, employees, suppliers, campaigns, promotions, promotionDetails,
@@ -246,21 +259,41 @@ class NghiepVuCuaHang {
         if (daCo) {
             const slMoi = daCo.quantity + Number(soLuong);
             if (slMoi > sp.stock_quantity) throw new Error(`Số lượng trong giỏ (${slMoi}) vượt quá tồn kho (${sp.stock_quantity}).`);
-            await khoSQL.capNhatSoLuongGio(daCo.cart_id, slMoi);
+            await khoSQL.capNhatSoLuongGioHang(daCo.cart_id, slMoi);
             return { cart_id: daCo.cart_id, product_id: Number(maSP), quantity: slMoi };
         }
-        const kq = await khoSQL.themMonVaoGio(maKH, maSP, soLuong);
+        const kq = await khoSQL.themVaoGioHang(maKH, maSP, soLuong);
         return { cart_id: kq.lastID, product_id: Number(maSP), quantity: Number(soLuong) };
     }
 
-    async capNhatSoLuongGioHang(maGio, soLuong) {
+    async capNhatSoLuongGioHang(maGio, soLuong, maKH = null) {
         const sl = Number(soLuong);
-        if (sl <= 0) return await khoSQL.xoaMotMonTrongGio(maGio);
-        return await khoSQL.capNhatSoLuongGio(maGio, sl);
+        if (!Number.isFinite(sl) || !Number.isInteger(sl)) {
+            throw new Error("Số lượng sản phẩm phải là số nguyên hợp lệ.");
+        }
+        const mon = await khoSQL.layMonGioTheoCartId(Number(maGio));
+        if (!mon) throw new Error("Sản phẩm không tồn tại trong giỏ hàng.");
+        if (maKH !== null && maKH !== undefined && Number(mon.user_id) !== Number(maKH)) {
+            throw new Error("Bạn không có quyền chỉnh sửa giỏ hàng của tài khoản khác.");
+        }
+        if (sl <= 0) return await khoSQL.xoaMonKhoiGioHang(Number(maGio));
+        if (Number(mon.price) <= 0) {
+            throw new Error(`Sản phẩm "${mon.product_name}" đang chờ nhập kho định giá, chưa mở bán.`);
+        }
+        if (sl > Number(mon.stock_quantity)) {
+            throw new Error(`"${mon.product_name}" chỉ còn ${mon.stock_quantity} sản phẩm trong kho.`);
+        }
+        return await khoSQL.capNhatSoLuongGioHang(Number(maGio), sl);
     }
 
-    async xoaMonKhoiGioHang(maGio) {
-        return await khoSQL.xoaMotMonTrongGio(maGio);
+    async xoaMonKhoiGioHang(maGio, maKH = null) {
+        if (maKH !== null && maKH !== undefined) {
+            const mon = await khoSQL.layMonGioTheoCartId(Number(maGio));
+            if (mon && Number(mon.user_id) !== Number(maKH)) {
+                throw new Error("Bạn không có quyền xóa giỏ hàng của tài khoản khác.");
+            }
+        }
+        return await khoSQL.xoaMonKhoiGioHang(Number(maGio));
     }
 
     async themDiaChiKhachHang(maKH, tenNguoiNhan, sdt, diaChiGiao, nhan = 'Nhà riêng') {
@@ -268,19 +301,21 @@ class NghiepVuCuaHang {
         return await khoSQL.themDiaChiMoi(maKH, tenNguoiNhan.trim(), sdt.trim(), diaChiGiao.trim(), nhan.trim());
     }
 
-    /** [NGHIỆP VỤ 3 KIỂU KHUYẾN MÃI]: 1. Theo Tổng tiền đơn | 2. Theo Sản phẩm/Danh mục | 3. Combo số lượng / Toàn sàn */
-    tinhTienGiamKhuyenMai(voucher, dsMonChon, tongTienGoc) {
+    /** [NGHIỆP VỤ 3 KIỂU KHUYẾN MÃI + TRẦN GIẢM TỐI ĐA]: 1. Theo Tổng tiền đơn | 2. Theo Sản phẩm/Danh mục | 3. Combo số lượng / Toàn sàn */
+    tinhTienGiamVoucher(voucher, dsMonChon, tongTienGoc) {
         const pct = Number(voucher.discount_percent);
         if (!Number.isFinite(pct) || pct <= 0 || pct > 90) throw new Error(`Mã "${voucher.promo_code}" có mức giảm không hợp lệ.`);
         const kieu = (voucher.promo_type || (Number(voucher.min_order_value) > 0 ? 'ORDER_TOTAL' : 'NO_CONDITION')).toUpperCase();
         if (!['COMBO_QTY', 'PRODUCT', 'ORDER_TOTAL', 'NO_CONDITION'].includes(kieu)) throw new Error(`Mã "${voucher.promo_code}" có loại khuyến mãi không hợp lệ.`);
         const donToiThieu = Number(voucher.min_order_value) || 0;
         const slToiThieu = Math.max(1, Number(voucher.min_qty) || 1);
+        const giamToiDa = Number(voucher.max_discount_amount) || 0;
+        const apTranGiam = (tienGiam) => (giamToiDa > 0 ? Math.min(tienGiam, giamToiDa) : tienGiam);
 
         if (kieu === 'COMBO_QTY') {
             const tongSL = dsMonChon.reduce((s, i) => s + (Number(i.quantity) || 0), 0);
             if (tongSL < slToiThieu) throw new Error(`Mã "${voucher.promo_code}" yêu cầu mua gộp từ ${slToiThieu} sản phẩm (hiện chọn ${tongSL} SP).`);
-            return Math.round((tongTienGoc * pct) / 100);
+            return apTranGiam(Math.round((tongTienGoc * pct) / 100));
         }
         if (kieu === 'PRODUCT') {
             const maSPMucTieu = Number(voucher.target_product_id) || 0;
@@ -297,19 +332,19 @@ class NghiepVuCuaHang {
                 throw new Error(`Mã "${voucher.promo_code}" chỉ áp dụng cho ${voucher.target_product_name || voucher.target_category || 'sản phẩm chỉ định'}.`);
             }
             const tongNhomHopLe = monKhop.reduce((s, i) => s + (Number(i.price) * Number(i.quantity)), 0);
-            return Math.round((tongNhomHopLe * pct) / 100);
+            return apTranGiam(Math.round((tongNhomHopLe * pct) / 100));
         }
         if (kieu === 'ORDER_TOTAL' || donToiThieu > 0) {
             if (donToiThieu > 0 && tongTienGoc < donToiThieu) {
                 throw new Error(`Mã "${voucher.promo_code}" yêu cầu đơn tối thiểu ${donToiThieu.toLocaleString('vi-VN')} ₫ (thiếu ${(donToiThieu - tongTienGoc).toLocaleString('vi-VN')} ₫).`);
             }
-            return Math.round((tongTienGoc * pct) / 100);
+            return apTranGiam(Math.round((tongTienGoc * pct) / 100));
         }
-        return Math.round((tongTienGoc * pct) / 100);
+        return apTranGiam(Math.round((tongTienGoc * pct) / 100));
     }
 
     /** [NGHIỆP VỤ ĐẶT HÀNG & TẠO HÓA ĐƠN]: Kiểm tra tồn kho -> Tính Voucher -> Trừ tồn kho (-SL) -> Lưu Master-Detail */
-    async datHangVaTaoHoaDon(maKH, tenKhach, diaChi, maVoucher, phuongThucTT, dsMaGioChon = null, dsMonKhachLe = null, sdtKhach = '') {
+    async datHangThanhToan(maKH, tenKhach, diaChi, maVoucher, phuongThucTT, dsMaGioChon = null, dsMonKhachLe = null, sdtKhach = '') {
         return khoSQL.trongGiaoDichDatHang(khoGiaoDich => this.datHangTrongGiaoDich(khoGiaoDich, maKH, tenKhach, diaChi, maVoucher, phuongThucTT, dsMaGioChon, dsMonKhachLe, sdtKhach));
     }
 
@@ -368,13 +403,40 @@ class NghiepVuCuaHang {
                 throw new Error(`Mã "${codeSach}" thuộc chương trình "${voucher.campaign_name}" hiện [${voucher.campaign_status}], không thể dùng!`);
             }
             if (!voucher.campaign_in_date) throw new Error(`Mã "${codeSach}" chưa đến hoặc đã hết thời gian áp dụng.`);
+            const gioiHanTong = Number(voucher.usage_limit) || 0;
+            if (gioiHanTong > 0) {
+                const daDungTong = await khoSQL.demLuotDungVoucher(voucher.promo_code);
+                if (daDungTong >= gioiHanTong) {
+                    throw new Error(`Mã "${voucher.promo_code}" đã hết lượt sử dụng (tối đa ${gioiHanTong} lượt).`);
+                }
+            }
+            const gioiHanMoiKhach = Number(voucher.per_user_limit) || 0;
+            if (gioiHanMoiKhach > 0) {
+                if (uid <= 0) {
+                    throw new Error(`Mã "${voucher.promo_code}" giới hạn mỗi tài khoản tối đa ${gioiHanMoiKhach} lần, vui lòng đăng nhập để sử dụng.`);
+                }
+                const daDungKhach = await khoSQL.demLuotDungVoucherTheoKhach(voucher.promo_code, uid);
+                if (daDungKhach >= gioiHanMoiKhach) {
+                    throw new Error(`Bạn đã sử dụng mã "${voucher.promo_code}" đạt giới hạn tối đa ${gioiHanMoiKhach} lần.`);
+                }
+            }
             voucher.details = await khoSQL.layChiTietKhuyenMaiTheoCode(voucher.promo_code);
-            tienGiam = this.tinhTienGiamKhuyenMai(voucher, dsMon, tongTienGoc);
+            tienGiam = this.tinhTienGiamVoucher(voucher, dsMon, tongTienGoc);
             maDaDung = voucher.promo_code;
         }
 
         const thucThu = Math.max(0, tongTienGoc - tienGiam);
-        const maHoaDon = "HD-" + Math.floor(1000 + Math.random() * 9000);
+        let maHoaDon = '';
+        for (let attempt = 0; attempt < 10; attempt++) {
+            const ungVien = "HD-" + Math.floor(1000 + Math.random() * 9000);
+            if (!(await khoSQL.kiemTraMaHoaDonTonTai(ungVien))) {
+                maHoaDon = ungVien;
+                break;
+            }
+        }
+        if (!maHoaDon) {
+            maHoaDon = "HD-" + String(Date.now()).slice(-6) + String(Math.floor(10 + Math.random() * 90));
+        }
         const tomTatStr = dsTomTat.join(", ");
 
         // 3. Trừ tồn kho từng sản phẩm (-SL)
@@ -423,7 +485,10 @@ class NghiepVuCuaHang {
     async muaLaiDonHang(maHD, maKH) {
         const hd = await khoSQL.layHoaDonTheoMa(Number(maHD));
         if (!hd) throw new Error("Không tìm thấy đơn hàng để mua lại.");
-        const targetUid = Number(maKH) || Number(hd.user_id);
+        const targetUid = Number(maKH || 0);
+        if (targetUid <= 0 || Number(hd.user_id) !== targetUid) {
+            throw new Error("Bạn không có quyền mua lại đơn hàng của tài khoản khác.");
+        }
         const chiTiet = await khoSQL.layChiTietHoaDonTheoMa(Number(maHD));
         const dsSP = await khoSQL.layDanhSachSanPham();
         const dsMon = chiTiet.length > 0 ? chiTiet : tachChuoiTomTatMonHang(hd.items_summary);
@@ -435,10 +500,10 @@ class NghiepVuCuaHang {
             if (!sp || sp.price <= 0 || sp.stock_quantity <= 0) { boQua.push(m.product_name); continue; }
             const daCo = await khoSQL.layMotMonTrongGio(targetUid, sp.product_id);
             if (daCo) {
-                await khoSQL.capNhatSoLuongGio(daCo.cart_id, Math.min(daCo.quantity + (Number(m.quantity) || 1), sp.stock_quantity));
+                await khoSQL.capNhatSoLuongGioHang(daCo.cart_id, Math.min(daCo.quantity + (Number(m.quantity) || 1), sp.stock_quantity));
                 daThem.push(daCo.cart_id);
             } else {
-                const kq = await khoSQL.themMonVaoGio(targetUid, sp.product_id, Math.min(Number(m.quantity) || 1, sp.stock_quantity));
+                const kq = await khoSQL.themVaoGioHang(targetUid, sp.product_id, Math.min(Number(m.quantity) || 1, sp.stock_quantity));
                 if (kq?.lastID) daThem.push(kq.lastID);
             }
         }
@@ -446,28 +511,47 @@ class NghiepVuCuaHang {
         return { cart_ids: daThem, skipped: boQua };
     }
 
-    async khachTuHuyDonHang(maHD, maKH, maHoaDonText = '') {
-        const hd = await khoSQL.layHoaDonTheoMa(Number(maHD));
-        if (!hd) throw new Error("Không tìm thấy đơn hàng.");
-        const laChuDon = (Number(maKH) > 0 && Number(hd.user_id) === Number(maKH)) || (Number(hd.user_id) === 0 && maHoaDonText && maHoaDonText.trim() === String(hd.invoice_code).trim());
-        if (!laChuDon) throw new Error("Bạn không có quyền hủy đơn hàng này.");
-        if (hd.status !== 'Chờ xác nhận') throw new Error(`Chỉ được hủy khi đơn đang "Chờ xác nhận" (Hiện tại: ${hd.status}).`);
+    async huyDonHang(maHD, maKH, maHoaDonText = '') {
+        return khoSQL.trongGiaoDichDatHang(async (khoGD) => {
+            const hd = await khoGD.layHoaDonTheoMa(Number(maHD));
+            if (!hd) throw new Error("Không tìm thấy đơn hàng.");
+            const laChuDon = (Number(maKH) > 0 && Number(hd.user_id) === Number(maKH)) || (Number(hd.user_id) === 0 && maHoaDonText && maHoaDonText.trim() === String(hd.invoice_code).trim());
+            if (!laChuDon) throw new Error("Bạn không có quyền hủy đơn hàng này.");
+            if (hd.status !== 'Chờ xác nhận') throw new Error(`Chỉ được hủy khi đơn đang "Chờ xác nhận" (Hiện tại: ${hd.status}).`);
 
-        const chiTiet = await khoSQL.layChiTietHoaDonTheoMa(hd.order_id);
-        for (const d of chiTiet) {
-            if (d.product_id > 0) await khoSQL.hoanTonKhoTheoMaSP(d.product_id, d.quantity);
-            else await khoSQL.hoanTonKhoTheoTenSP(d.product_name, d.quantity);
-        }
-        await khoSQL.capNhatTrangThaiHoaDon(hd.order_id, 'Đã hủy');
-        await khoSQL.themThongBaoMoi('Customer', Number(maKH) || 0, `Đã hủy đơn #${hd.invoice_code}`, `Đơn #${hd.invoice_code} đã được hủy thành công.`, hd.invoice_code);
-        await khoSQL.themThongBaoMoi('Admin', 0, `Khách hủy đơn #${hd.invoice_code}`, `Khách ${hd.customer_name} đã hủy đơn #${hd.invoice_code}. Hệ thống đã hoàn kho.`, hd.invoice_code);
-        return { success: true };
+            // Cập nhật nguyên tử có điều kiện để chặn hoàn kho 2 lần khi bấm hủy đồng thời
+            const kq = await khoGD.capNhatTrangThaiHoaDonCoDieuKien(hd.order_id, 'Chờ xác nhận', 'Đã hủy');
+            if (!kq || kq.changes !== 1) {
+                throw new Error("Đơn hàng đã được hủy hoặc thay đổi trạng thái trước đó.");
+            }
+            const chiTiet = await khoGD.layChiTietHoaDonTheoMa(hd.order_id);
+            for (const d of chiTiet) {
+                if (d.product_id > 0) await khoGD.hoanTonKhoTheoMaSP(d.product_id, d.quantity);
+                else await khoGD.hoanTonKhoTheoTenSP(d.product_name, d.quantity);
+            }
+            await khoGD.themThongBaoMoi('Customer', Number(maKH) || 0, `Đã hủy đơn #${hd.invoice_code}`, `Đơn #${hd.invoice_code} đã được hủy thành công.`, hd.invoice_code);
+            await khoGD.themThongBaoMoi('Admin', 0, `Khách hủy đơn #${hd.invoice_code}`, `Khách ${hd.customer_name} đã hủy đơn #${hd.invoice_code}. Hệ thống đã hoàn kho.`, hd.invoice_code);
+            return { success: true };
+        });
     }
 
-    async khachGuiDanhGia(duLieu) {
-        if (!duLieu.product_id || !duLieu.comment || !String(duLieu.comment).trim()) throw new Error("Vui lòng nhập nội dung đánh giá.");
+    async guiDanhGiaSanPham(duLieu) {
+        const maSP = Number(duLieu.product_id) || 0;
+        const uid = Number(duLieu.user_id) || 0;
+        if (!maSP || !duLieu.comment || !String(duLieu.comment).trim()) throw new Error("Vui lòng nhập nội dung đánh giá.");
+        if (uid <= 0) throw new Error("Vui lòng đăng nhập tài khoản để gửi đánh giá sản phẩm.");
+        const daMua = await khoSQL.kiemTraKhachDaMuaSanPham(uid, maSP);
+        if (!daMua) {
+            throw new Error("Chỉ khách hàng đã mua và hoàn thành đơn hàng chứa sản phẩm này mới có thể đánh giá.");
+        }
+        const daDanhGia = await khoSQL.kiemTraKhachDaDanhGiaSanPham(uid, maSP);
+        if (daDanhGia) {
+            throw new Error("Bạn đã đánh giá sản phẩm này rồi! Mỗi khách hàng chỉ được đánh giá 1 lần cho mỗi sản phẩm.");
+        }
         const sao = Math.min(5, Math.max(1, Number(duLieu.rating) || 5));
-        return await khoSQL.themDanhGiaSanPham(Number(duLieu.product_id), Number(duLieu.user_id) || 0, (duLieu.customer_name || 'Khách mua hàng').trim(), sao, String(duLieu.comment).trim());
+        const tk = await khoSQL.layTaiKhoanTheoMa(uid);
+        const tenKhach = (tk?.full_name || duLieu.customer_name || 'Khách mua hàng').trim();
+        return await khoSQL.themDanhGiaSanPham(maSP, uid, tenKhach, sao, String(duLieu.comment).trim());
     }
 
     async khachCapNhatHoSo(maKH, hoTen, sdt, email = '', maSoThue = null) {
@@ -482,12 +566,12 @@ class NghiepVuCuaHang {
     async khachDoiMatKhau(maKH, matKhauCu, matKhauMoi) {
         if (!matKhauCu || !matKhauMoi || String(matKhauMoi).trim().length < 4) throw new Error("Mật khẩu mới phải từ 4 ký tự trở lên.");
         const nd = await khoSQL.layTaiKhoanTheoMa(Number(maKH));
-        if (!nd || nd.password !== String(matKhauCu).trim()) throw new Error("Mật khẩu hiện tại không đúng.");
-        return await khoSQL.doiMatKhauTaiKhoan(Number(maKH), String(matKhauMoi).trim());
+        if (!nd || !verifyPassword(String(matKhauCu).trim(), nd.password)) throw new Error("Mật khẩu hiện tại không đúng.");
+        return await khoSQL.doiMatKhauTaiKhoan(Number(maKH), hashPassword(String(matKhauMoi).trim()));
     }
 
     async khachXoaDiaChi(maDiaChi, maKH) { return await khoSQL.xoaDiaChi(Number(maDiaChi), Number(maKH)); }
-    async danhDauDaDocThongBao(vaiTro, maKH = 0) { return await khoSQL.danhDauDaDocThongBao(vaiTro, Number(maKH) || 0); }
+    async danhDauDaDocThongBao(vaiTro, maKH = 0, dsMaDonKhachLe = []) { return await khoSQL.danhDauDaDocThongBao(vaiTro, Number(maKH) || 0, dsMaDonKhachLe); }
 
     // ==================================================================================
     // 4. NGHIỆP VỤ QUẢN TRỊ ADMIN (SẢN PHẨM, NHẬP KHO, HÓA ĐƠN, KHUYẾN MÃI, EXCEL)
@@ -497,22 +581,28 @@ class NghiepVuCuaHang {
         if (!duLieu.product_name?.trim()) throw new Error("Vui lòng nhập tên thiết bị.");
         if (!duLieu.category?.trim()) throw new Error("Vui lòng chọn danh mục.");
         if (!duLieu.supplier_name?.trim()) throw new Error("Vui lòng chọn nhà cung cấp.");
+        const gia = Number(duLieu.price) || 0;
+        if (gia < 0) throw new Error("Giá bán không được âm.");
         const anh = duLieu.image_url || layAnhMacDinhTheoDanhMuc(duLieu.category, duLieu.product_name);
         const moTa = duLieu.description || `${duLieu.product_name} chính hãng từ ${duLieu.supplier_name}.`;
-        return await khoSQL.themSanPhamMoi(duLieu.product_name.trim(), duLieu.category.trim(), Number(duLieu.price) || 0, Number(duLieu.stock_quantity) || 0, duLieu.supplier_name.trim(), anh, moTa, duLieu.brand || '', Number(duLieu.warranty_months) || 12);
+        // Tồn kho sản phẩm mới luôn khởi tạo = 0 để mọi phát sinh tồn kho đều đi qua Phiếu Nhập Kho (+SL)
+        return await khoSQL.themSanPhamMoi(duLieu.product_name.trim(), duLieu.category.trim(), gia, 0, duLieu.supplier_name.trim(), anh, moTa, duLieu.brand || '', Number(duLieu.warranty_months) || 12);
     }
 
     async adminCapNhatSanPham(maSP, duLieu) {
         const cu = await khoSQL.laySanPhamTheoMa(Number(maSP));
         if (!cu) throw new Error("Không tìm thấy sản phẩm cần sửa.");
         if (duLieu.price !== undefined && Number(duLieu.price) < 0) throw new Error("Giá bán không được âm.");
-        if (duLieu.stock_quantity !== undefined && Number(duLieu.stock_quantity) < 0) throw new Error("Tồn kho không được âm.");
+        // Khóa sửa trực tiếp tồn kho tại Form sửa SP để đảm bảo báo cáo Nhập - Bán - Tồn luôn khớp tuyệt đối
+        if (duLieu.stock_quantity !== undefined && duLieu.stock_quantity !== '' && Number(duLieu.stock_quantity) !== Number(cu.stock_quantity)) {
+            throw new Error("Không được sửa trực tiếp tồn kho tại đây! Vui lòng lập Phiếu Nhập Kho (+SL) hoặc xử lý Hóa đơn để thay đổi tồn kho.");
+        }
         return await khoSQL.capNhatSanPham(
             Number(maSP),
             duLieu.product_name ? String(duLieu.product_name).trim() : cu.product_name,
             duLieu.category ? String(duLieu.category).trim() : cu.category,
             duLieu.price !== undefined ? Number(duLieu.price) : cu.price,
-            duLieu.stock_quantity !== undefined ? Number(duLieu.stock_quantity) : cu.stock_quantity,
+            cu.stock_quantity,
             duLieu.supplier_name ? String(duLieu.supplier_name).trim() : cu.supplier_name,
             duLieu.image_url ? String(duLieu.image_url).trim() : cu.image_url,
             duLieu.description ? String(duLieu.description).trim() : cu.description,
@@ -524,28 +614,53 @@ class NghiepVuCuaHang {
     async adminXoaSanPham(maSP) {
         const daDung = await khoSQL.demSanPhamDaSuDung(Number(maSP));
         if (daDung > 0) throw new Error("Không thể xóa thiết bị đã phát sinh trong Hóa đơn hoặc Phiếu nhập kho!");
+        await khoSQL.xoaDuLieuPhuSanPham(Number(maSP));
         return await khoSQL.xoaSanPham(Number(maSP));
     }
 
-    /** [NGHIỆP VỤ LẬP PHIẾU NHẬP KHO]: Kiểm tra Giá bán > Giá nhập -> Lưu Master-Detail -> Cộng tồn kho (+SL) */
+    /** [NGHIỆP VỤ LẬP PHIẾU NHẬP KHO]: Hỗ trợ 1 hoặc nhiều SP trong 1 phiếu + Transaction nguyên tử + Giá bán > Giá nhập */
     async adminLapPhieuNhapKho(duLieu) {
-        const maSP = Number(duLieu.product_id);
-        const sl = Number(duLieu.quantity);
-        const giaNhap = Number(duLieu.import_price);
-        const giaBanMoi = duLieu.selling_price !== undefined && duLieu.selling_price !== '' ? Number(duLieu.selling_price) : null;
+        const maNV = Number(duLieu.employee_id) || 2;
+        const dsRaw = Array.isArray(duLieu.items) && duLieu.items.length > 0
+            ? duLieu.items
+            : [{ product_id: duLieu.product_id, quantity: duLieu.quantity, import_price: duLieu.import_price, selling_price: duLieu.selling_price }];
 
-        if (sl <= 0) throw new Error("Số lượng nhập kho phải lớn hơn 0.");
-        if (giaNhap <= 0) throw new Error("Đơn giá nhập phải lớn hơn 0 VNĐ.");
-        const sp = await khoSQL.laySanPhamTheoMa(maSP);
-        if (!sp) throw new Error("Không tìm thấy sản phẩm cần nhập kho.");
-        if (giaBanMoi !== null && giaBanMoi <= giaNhap) {
-            throw new Error(`Giá bán (${giaBanMoi.toLocaleString('vi-VN')} ₫) phải lớn hơn giá vốn nhập (${giaNhap.toLocaleString('vi-VN')} ₫).`);
-        }
+        return khoSQL.trongGiaoDichDatHang(async (khoGD) => {
+            const dsHopLe = [];
+            for (const row of dsRaw) {
+                const maSP = Number(row.product_id);
+                const sl = Number(row.quantity);
+                const giaNhap = Number(row.import_price);
+                const giaBanMoi = row.selling_price !== undefined && row.selling_price !== '' && row.selling_price !== null ? Number(row.selling_price) : null;
 
-        const tongChi = sl * giaNhap;
-        await khoSQL.taoPhieuNhapKhoVaChiTiet(sp.supplier_name, sp.product_name, sl, giaNhap, tongChi, maSP, Number(duLieu.employee_id) || 2);
-        await khoSQL.congTonKhoVaGiaKhiNhapHang(maSP, sl, giaBanMoi);
-        return { success: true, totalCost: tongChi };
+                if (!Number.isSafeInteger(sl) || sl <= 0) throw new Error("Số lượng nhập kho phải là số nguyên lớn hơn 0.");
+                if (!Number.isFinite(giaNhap) || giaNhap <= 0) throw new Error("Đơn giá nhập phải lớn hơn 0 VNĐ.");
+                const sp = await khoGD.laySanPhamTheoMa(maSP);
+                if (!sp) throw new Error(`Không tìm thấy sản phẩm #${maSP} cần nhập kho.`);
+                if (giaBanMoi !== null && (!Number.isFinite(giaBanMoi) || giaBanMoi <= giaNhap)) {
+                    throw new Error(`Giá bán "${sp.product_name}" (${Number(giaBanMoi).toLocaleString('vi-VN')} ₫) phải lớn hơn giá vốn nhập (${giaNhap.toLocaleString('vi-VN')} ₫).`);
+                }
+                if (giaBanMoi === null && Number(sp.price) <= giaNhap) {
+                    throw new Error(`Vui lòng nhập Giá bán mới cho "${sp.product_name}" lớn hơn giá vốn nhập (${giaNhap.toLocaleString('vi-VN')} ₫).`);
+                }
+
+                dsHopLe.push({
+                    product_id: maSP,
+                    product_name: sp.product_name,
+                    supplier_name: sp.supplier_name,
+                    quantity: sl,
+                    import_price: giaNhap,
+                    selling_price: giaBanMoi,
+                    line_total: sl * giaNhap
+                });
+            }
+
+            const kqPhieu = await khoGD.taoPhieuNhapNhieuSanPham(maNV, dsHopLe);
+            for (const item of dsHopLe) {
+                await khoGD.congTonKhoVaGiaKhiNhapHang(item.product_id, item.quantity, item.selling_price);
+            }
+            return { success: true, receiptId: kqPhieu.lastID, itemCount: dsHopLe.length, totalQty: kqPhieu.totalQty, totalCost: kqPhieu.totalCost };
+        });
     }
 
     async adminNhapSanPhamTuExcel(dsSanPham) {
@@ -559,40 +674,66 @@ class NghiepVuCuaHang {
             const dm = m.category || m['Danh mục'] || 'Khác';
             const ncc = m.supplier_name || m['Nhà cung cấp'] || 'Apple Việt Nam';
             const gia = Number(m.price || m['Giá bán'] || m['Đơn giá'] || 0) || 0;
-            const ton = Number(m.stock_quantity || m['Tồn kho'] || m['Số lượng'] || 0) || 0;
-            await khoSQL.themSanPhamMoi(String(ten).trim(), String(dm).trim(), gia, ton, String(ncc).trim(), layAnhMacDinhTheoDanhMuc(dm, ten), `${ten} nhập từ Excel.`);
+            if (gia < 0) { loi.push(`Dòng ${i + 2}: Giá bán không được âm`); continue; }
+            const moTa = String(m.description || m['Mô tả'] || '').trim() || `${ten} nhập từ Excel.`;
+            // Tồn kho mặc định = 0 để mọi tăng tồn kho đều có Phiếu Nhập Kho tương ứng (đảm bảo cân đối Nhập-Bán-Tồn)
+            await khoSQL.themSanPhamMoi(String(ten).trim(), String(dm).trim(), gia, 0, String(ncc).trim(), layAnhMacDinhTheoDanhMuc(dm, ten), moTa);
             demThem++;
         }
         return { insertedCount: demThem, total: dsSanPham.length, errors: loi };
     }
 
-    /** [NGHIỆP VỤ DUYỆT / CHUYỂN TRẠNG THÁI HÓA ĐƠN 1 CHIỀU & HOÀN TỒN KHO KHI HỦY] */
+    /** [NGHIỆP VỤ DUYỆT / CHUYỂN TRẠNG THÁI HÓA ĐƠN 1 CHIỀU NGHIÊM NGẶT & HOÀN TỒN KHO NGUYÊN TỬ KHI HỦY] */
     async adminCapNhatTrangThaiHoaDon(maHD, trangThaiMoi, maNV = null) {
-        const hd = await khoSQL.layHoaDonTheoMa(Number(maHD));
-        if (!hd) throw new Error("Không tìm thấy hóa đơn.");
-        if (hd.status === 'Đã hủy' && trangThaiMoi !== 'Đã hủy') throw new Error("Đơn đã hủy và hoàn kho, không thể mở lại!");
-        if (hd.status === 'Hoàn thành' && trangThaiMoi === 'Đã hủy') throw new Error("Đơn đã Hoàn thành quyết toán, không thể hủy!");
-
-        if (trangThaiMoi === 'Đã hủy' && hd.status !== 'Đã hủy') {
-            const chiTiet = await khoSQL.layChiTietHoaDonTheoMa(hd.order_id);
-            for (const d of chiTiet) {
-                if (d.product_id > 0) await khoSQL.hoanTonKhoTheoMaSP(d.product_id, d.quantity);
-                else await khoSQL.hoanTonKhoTheoTenSP(d.product_name, d.quantity);
-            }
+        const mucTieu = String(trangThaiMoi || '').trim();
+        if (!Object.prototype.hasOwnProperty.call(CHUYEN_TRANG_THAI_HOP_LE, mucTieu)) {
+            throw new Error(`Trạng thái "${mucTieu}" không hợp lệ.`);
         }
-        await khoSQL.capNhatTrangThaiHoaDon(hd.order_id, trangThaiMoi, maNV ? Number(maNV) : null);
-        await khoSQL.themThongBaoMoi('Customer', Number(hd.user_id) || 0, `Cập nhật đơn hàng #${hd.invoice_code}`, `Đơn hàng #${hd.invoice_code} (${Number(hd.final_amount).toLocaleString('vi-VN')} ₫) đã chuyển trạng thái: ${trangThaiMoi}.`, hd.invoice_code);
-        return { success: true, orderId: hd.order_id, status: trangThaiMoi, invoiceCode: hd.invoice_code };
+        return khoSQL.trongGiaoDichDatHang(async (khoGD) => {
+            const hd = await khoGD.layHoaDonTheoMa(Number(maHD));
+            if (!hd) throw new Error("Không tìm thấy hóa đơn.");
+            if (hd.status === mucTieu) {
+                return { success: true, orderId: hd.order_id, status: mucTieu, invoiceCode: hd.invoice_code };
+            }
+            const dsChoPhep = CHUYEN_TRANG_THAI_HOP_LE[hd.status] || [];
+            if (!dsChoPhep.includes(mucTieu)) {
+                if (hd.status === 'Đã hủy') throw new Error("Đơn đã hủy và hoàn kho, không thể mở lại!");
+                if (hd.status === 'Hoàn thành') throw new Error("Đơn đã Hoàn thành quyết toán, không thể chuyển ngược trạng thái hay hủy!");
+                throw new Error(`Không thể chuyển ngược trạng thái đơn từ "${hd.status}" sang "${mucTieu}" (chỉ cho phép chuyển tiến 1 chiều)!`);
+            }
+
+            // Cập nhật nguyên tử theo trạng thái cũ để tránh hoàn kho trùng lặp khi có 2 yêu cầu hủy đồng thời
+            const kq = await khoGD.capNhatTrangThaiHoaDonCoDieuKien(hd.order_id, hd.status, mucTieu, maNV ? Number(maNV) : null);
+            if (!kq || kq.changes !== 1) {
+                throw new Error("Trạng thái đơn hàng vừa thay đổi bởi thao tác khác, vui lòng tải lại.");
+            }
+            if (mucTieu === 'Đã hủy') {
+                const chiTiet = await khoGD.layChiTietHoaDonTheoMa(hd.order_id);
+                for (const d of chiTiet) {
+                    if (d.product_id > 0) await khoGD.hoanTonKhoTheoMaSP(d.product_id, d.quantity);
+                    else await khoGD.hoanTonKhoTheoTenSP(d.product_name, d.quantity);
+                }
+            }
+            await khoGD.themThongBaoMoi('Customer', Number(hd.user_id) || 0, `Cập nhật đơn hàng #${hd.invoice_code}`, `Đơn hàng #${hd.invoice_code} (${Number(hd.final_amount).toLocaleString('vi-VN')} ₫) đã chuyển trạng thái: ${mucTieu}.`, hd.invoice_code);
+            return { success: true, orderId: hd.order_id, status: mucTieu, invoiceCode: hd.invoice_code };
+        });
     }
 
     async adminThemNhanVien(duLieu) {
         if (!duLieu.full_name || !duLieu.position || !duLieu.phone) throw new Error("Vui lòng nhập đầy đủ họ tên, chức vụ và SĐT nhân viên.");
-        return await khoSQL.themNhanVienMoi(duLieu.full_name.trim(), duLieu.position.trim(), duLieu.phone.trim(), Number(duLieu.salary) || 9000000, duLieu.department || 'Bán hàng', duLieu.email || '');
+        const sdtSach = String(duLieu.phone).replace(/[\s.-]/g, '');
+        if (!/^0\d{9,10}$/.test(sdtSach)) throw new Error("Số điện thoại nhân viên không hợp lệ (bắt đầu bằng 0, 10–11 số).");
+        const luong = Number(duLieu.salary) || 0;
+        if (luong <= 0) throw new Error("Lương cơ bản của nhân viên phải lớn hơn 0 VNĐ.");
+        return await khoSQL.themNhanVienMoi(duLieu.full_name.trim(), duLieu.position.trim(), sdtSach, luong, duLieu.department || 'Bán hàng', duLieu.email || '');
     }
 
     async adminThemNhaCungCap(duLieu) {
         if (!duLieu.supplier_name || !duLieu.phone || !duLieu.address) throw new Error("Vui lòng nhập đầy đủ tên, SĐT và địa chỉ nhà cung cấp.");
-        return await khoSQL.themNhaCungCap(duLieu.supplier_name.trim(), duLieu.phone.trim(), duLieu.address.trim(), duLieu.email || '');
+        const tenNCC = duLieu.supplier_name.trim();
+        const trung = await khoSQL.layNhaCungCapTheoTen(tenNCC);
+        if (trung) throw new Error(`Nhà cung cấp "${tenNCC}" đã tồn tại trong hệ thống!`);
+        return await khoSQL.themNhaCungCap(tenNCC, duLieu.phone.trim(), duLieu.address.trim(), duLieu.email || '');
     }
 
     async adminLuuChuongTrinhKM(duLieu) {
@@ -626,8 +767,16 @@ class NghiepVuCuaHang {
         let tenSP = String(duLieu.target_product_name || '').trim();
         if (maSP > 0 && !tenSP) { const sp = await khoSQL.laySanPhamTheoMa(maSP); if (sp) tenSP = sp.product_name; }
 
-        const kq = await khoSQL.luuMaKhuyenMai(maCode, phanTram, String(duLieu.description || '').trim(), donToiThieu, kieu === 'ORDER_TOTAL' ? 'MIN_ORDER' : 'NONE', kieu, kieu === 'PRODUCT' ? String(duLieu.target_category || '').trim() : '', maSP, tenSP, slToiThieu, Number(duLieu.campaign_id) || 1);
-        if (kieu === 'PRODUCT' && maSP > 0) await khoSQL.themChiTietKhuyenMai(maCode, maSP, tenSP, 1, phanTram, 'Áp dụng theo SP chỉ định');
+        const gioiHanLuot = Math.max(0, Number(duLieu.usage_limit) || 0);
+        const giamToiDa = Math.max(0, Number(duLieu.max_discount_amount) || 0);
+        const gioiHanMoiKhach = Math.max(0, Number(duLieu.per_user_limit) || 0);
+
+        const kq = await khoSQL.luuMaKhuyenMai(maCode, phanTram, String(duLieu.description || '').trim(), donToiThieu, kieu === 'ORDER_TOTAL' ? 'MIN_ORDER' : 'NONE', kieu, kieu === 'PRODUCT' ? String(duLieu.target_category || '').trim() : '', maSP, tenSP, slToiThieu, Number(duLieu.campaign_id) || 1, gioiHanLuot, giamToiDa, gioiHanMoiKhach);
+        if (kieu === 'PRODUCT' && maSP > 0) {
+            const dsCT = await khoSQL.layChiTietKhuyenMaiTheoCode(maCode);
+            const daCo = dsCT.some(d => Number(d.product_id) === maSP);
+            if (!daCo) await khoSQL.themChiTietKhuyenMai(maCode, maSP, tenSP, 1, phanTram, 'Áp dụng theo SP chỉ định');
+        }
         return kq;
     }
 
@@ -638,7 +787,14 @@ class NghiepVuCuaHang {
     }
 
     async adminXoaChiTietKM(id) { return await khoSQL.xoaChiTietKhuyenMai(Number(id)); }
-    async adminXoaMaKhuyenMai(code) { return await khoSQL.xoaMaKhuyenMai(String(code).trim()); }
+    async adminXoaMaKhuyenMai(code) {
+        const maSach = String(code || '').trim().toUpperCase();
+        const daDung = await khoSQL.demLuotDungVoucher(maSach);
+        if (daDung > 0) {
+            throw new Error(`Không thể xóa mã khuyến mãi "${maSach}" vì đã phát sinh trong ${daDung} hóa đơn!`);
+        }
+        return await khoSQL.xoaMaKhuyenMai(maSach);
+    }
     async adminXoaNhaCungCap(id) {
         const dem = await khoSQL.demSanPhamTheoNhaCungCap(Number(id));
         if (dem > 0) throw new Error(`Không thể xóa Nhà cung cấp đang liên kết với ${dem} sản phẩm!`);
@@ -670,6 +826,7 @@ class NghiepVuCuaHang {
 
         const [
             quarterOrderSummary,
+            processingSummary,
             monthOrderSummary,
             yearOrderSummary,
             quarterImportSummary,
@@ -681,6 +838,7 @@ class NghiepVuCuaHang {
             employeeStats
         ] = await Promise.all([
             khoSQL.tinhTongTienHoaDonTheoQuySQL(sDate, eDate),
+            khoSQL.tinhTongDonDangXuLySQL(sDate, eDate),
             khoSQL.tinhTongTienHoaDonTheoThangSQL(namDangXem),
             khoSQL.tinhTongTienHoaDonTheoNamSQL(),
             khoSQL.tinhTongChiNhapKhoTheoQuySQL(sDate, eDate),
@@ -695,11 +853,14 @@ class NghiepVuCuaHang {
         const tongThu = quarterOrderSummary.reduce((s, r) => s + (Number(r.tong_thuc_thu) || 0), 0);
         const tongChi = quarterImportSummary.reduce((s, r) => s + (Number(r.tong_chi_nhap) || 0), 0);
         const tongSLBan = productStats.reduce((s, r) => s + (Number(r.totalQty) || 0), 0);
+        const soDonDangXuLy = Number(processingSummary?.so_don_dang_xu_ly) || 0;
+        const tongTienDangXuLy = Number(processingSummary?.tong_tien_dang_xu_ly) || 0;
 
         return {
             startDate: sDate,
             endDate: eDate,
-            summary: { income: tongThu, expense: tongChi, net: tongThu - tongChi, units: tongSLBan },
+            summary: { income: tongThu, expense: tongChi, net: tongThu - tongChi, units: tongSLBan, pendingCount: soDonDangXuLy, pendingAmount: tongTienDangXuLy },
+            processingSummary: { count: soDonDangXuLy, amount: tongTienDangXuLy },
             quarterOrderSummary,
             monthOrderSummary,
             yearOrderSummary,
@@ -817,11 +978,11 @@ class NghiepVuCuaHang {
                 dsDieuKienLoc.push(`(${orKV.join(' OR ')})`);
             }
             if (tuyChon.minSpent !== undefined && tuyChon.minSpent !== '' && !isNaN(Number(tuyChon.minSpent))) {
-                dsHaving.push("COALESCE(SUM(CASE WHEN o.status != 'Đã hủy' THEN o.final_amount ELSE 0 END), 0) >= ?");
+                dsHaving.push("COALESCE(SUM(CASE WHEN o.status = 'Hoàn thành' THEN o.final_amount ELSE 0 END), 0) >= ?");
                 thamSoHaving.push(Number(tuyChon.minSpent));
             }
             if (tuyChon.minOrders !== undefined && tuyChon.minOrders !== '' && !isNaN(Number(tuyChon.minOrders))) {
-                dsHaving.push("COUNT(CASE WHEN o.status != 'Đã hủy' THEN o.order_id END) >= ?");
+                dsHaving.push("COUNT(CASE WHEN o.status = 'Hoàn thành' THEN o.order_id END) >= ?");
                 thamSoHaving.push(Number(tuyChon.minOrders));
             }
         } else if (loaiBang === 'imports') {
@@ -857,8 +1018,8 @@ class NghiepVuCuaHang {
                         else if (loaiBang === 'orders') cotSQL = (cotRaw.includes('tien') || cotRaw.includes('thuc')) ? 'o.final_amount' : (cotRaw.includes('goc') ? 'o.total_amount' : (cotRaw.includes('giam') ? 'o.discount_amount' : ''));
                         else if (loaiBang === 'employees' && cotRaw.includes('luong')) cotSQL = 'salary';
                         else if (loaiBang === 'customers') {
-                            if (cotRaw.includes('chi') || cotRaw.includes('tien')) { dsHaving.push(`COALESCE(SUM(CASE WHEN o.status != 'Đã hủy' THEN o.final_amount ELSE 0 END), 0) ${toanTu} ?`); thamSoHaving.push(giaTri); continue; }
-                            if (cotRaw.includes('don')) { dsHaving.push(`COUNT(CASE WHEN o.status != 'Đã hủy' THEN o.order_id END) ${toanTu} ?`); thamSoHaving.push(giaTri); continue; }
+                            if (cotRaw.includes('chi') || cotRaw.includes('tien')) { dsHaving.push(`COALESCE(SUM(CASE WHEN o.status = 'Hoàn thành' THEN o.final_amount ELSE 0 END), 0) ${toanTu} ?`); thamSoHaving.push(giaTri); continue; }
+                            if (cotRaw.includes('don')) { dsHaving.push(`COUNT(CASE WHEN o.status = 'Hoàn thành' THEN o.order_id END) ${toanTu} ?`); thamSoHaving.push(giaTri); continue; }
                         }
                         if (cotSQL) { nhomAndSQL.push(`${cotSQL} ${toanTu} ?`); thamSo.push(giaTri); continue; }
                     }
@@ -896,16 +1057,16 @@ class NghiepVuCuaHang {
         const havingSQL = dsHaving.join(` ${kieuGhep} `);
 
         let rows = [];
-        if (loaiBang === 'customers') rows = await khoSQL.timKiemNangCaoKhachHangSQL(whereSQL, thamSo, havingSQL, thamSoHaving);
+        if (loaiBang === 'customers') rows = await khoSQL.timKiemKhachHangSQL(whereSQL, thamSo, havingSQL, thamSoHaving);
         else if (loaiBang === 'orders') {
-            rows = await khoSQL.timKiemNangCaoHoaDonSQL(whereSQL, thamSo, mapSapXepHD[sapXep] || 'o.order_id DESC');
+            rows = await khoSQL.timKiemHoaDonSQL(whereSQL, thamSo, mapSapXepHD[sapXep] || 'o.order_id DESC');
             const tatCaCT = await khoSQL.layChiTietTatCaHoaDon();
             const mapCT = {};
             for (const d of tatCaCT) { (mapCT[d.order_id] = mapCT[d.order_id] || []).push(d); }
             rows.forEach(o => { o.details = mapCT[o.order_id] || []; });
-        } else if (loaiBang === 'imports') rows = await khoSQL.timKiemNangCaoPhieuNhapSQL(whereSQL, thamSo);
-        else if (loaiBang === 'employees') rows = await khoSQL.timKiemNangCaoNhanVienSQL(whereSQL, thamSo);
-        else rows = await khoSQL.timKiemNangCaoSanPhamSQL(whereSQL, thamSo, mapSapXepSP[sapXep] || 'product_id DESC');
+        } else if (loaiBang === 'imports') rows = await khoSQL.timKiemPhieuNhapSQL(whereSQL, thamSo);
+        else if (loaiBang === 'employees') rows = await khoSQL.timKiemNhanVienSQL(whereSQL, thamSo);
+        else rows = await khoSQL.timKiemSanPhamSQL(whereSQL, thamSo, mapSapXepSP[sapXep] || 'product_id DESC');
 
         const sqlPreview = (whereSQL ? `WHERE ${whereSQL}` : 'SELECT * (Tất cả)') + (havingSQL ? ` HAVING ${havingSQL}` : '');
         return { rows, sqlPreview, appliedFilters: true, params: [...thamSo, ...thamSoHaving] };
